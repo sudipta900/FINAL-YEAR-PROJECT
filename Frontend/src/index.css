@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-white font-sans text-plum antialiased;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-pink ring-offset-2;
+  }
+}
+
+@layer components {
+  .container-site {
+    @apply mx-auto w-full max-w-site px-5 sm:px-8;
+  }
+  .eyebrow {
+    @apply text-sm font-medium uppercase tracking-[0.18em] text-maroon;
+  }
+  .card {
+    @apply rounded-2xl border border-lavender-light bg-white p-6 shadow-[0_1px_2px_rgba(74,16,80,0.04)];
+  }
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-plum;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
