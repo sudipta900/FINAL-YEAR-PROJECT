@@ -47,7 +47,7 @@ export default function HistoryPage() {
       <PageHeader
         eyebrow="History"
         title="Past analyses"
-        description="Review previous predictions and re-download their reports."
+        description="Analysis history is not persisted by this prototype; the list stays empty after a page reload."
         actions={<Button to="/analyze">New analysis</Button>}
       />
 

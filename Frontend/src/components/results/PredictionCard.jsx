@@ -15,8 +15,9 @@ export default function PredictionCard({ entry }) {
 
       <div className="mt-6">
         <ConfidenceGauge value={entry.confidence} />
-        <p className="mt-2 text-center text-sm text-muted">Model confidence</p>
+        <p className="mt-2 text-center text-sm text-muted">Model confidence; not a clinically validated disease probability</p>
       </div>
+      {entry.processingTime != null && <p className="mt-3 text-center text-xs text-muted">Processing time: {Number(entry.processingTime).toFixed(0)} ms</p>}
 
       {probs.length > 0 && (
         <div className="mt-8 border-t border-lavender-light pt-6">

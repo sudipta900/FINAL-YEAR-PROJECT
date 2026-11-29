@@ -8,7 +8,7 @@ export default function ApiStatus() {
   })
 
   let tone = 'bg-lavender'
-  let text = 'Demo mode'
+  let text = 'Backend URL not configured'
   if (!isDemoMode) {
     if (isLoading) {
       text = 'Checking API…'
@@ -17,7 +17,8 @@ export default function ApiStatus() {
       text = 'API unreachable'
     } else {
       tone = 'bg-emerald-500'
-      text = data?.status ? `API ${data.status}` : 'API online'
+      tone = data?.model_loaded ? 'bg-emerald-500' : 'bg-amber-400'
+      text = data?.model_loaded ? 'API online · model ready' : 'API online · model unavailable'
     }
   }
 

@@ -10,7 +10,6 @@ import Dropzone, { validateFile } from '../components/analyze/Dropzone.jsx'
 import ApiStatus from '../components/analyze/ApiStatus.jsx'
 import AnalysisSkeleton from '../components/analyze/AnalysisSkeleton.jsx'
 import { MODELS, XAI_METHODS } from '../lib/constants.js'
-import { isDicom } from '../lib/image.js'
 import { getErrorMessage, predict } from '../api/client.js'
 import { useAnalysis } from '../context/AnalysisContext.jsx'
 
@@ -27,7 +26,7 @@ export default function AnalyzePage() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (!file || isDicom(file)) {
+    if (!file) {
       setPreviewUrl(null)
       return
     }
@@ -58,8 +57,7 @@ export default function AnalyzePage() {
     setError(null)
     try {
       const result = await predict({ file, model, method })
-      const originalUrl = isDicom(file) ? null : URL.createObjectURL(file)
-      setCurrent({ ...result, originalUrl: result.originalUrl ?? originalUrl })
+      setCurrent(result)
       mutate('history')
       navigate('/results')
     } catch (err) {
@@ -76,7 +74,7 @@ export default function AnalyzePage() {
       <PageHeader
         eyebrow="Analyze"
         title="Upload a medical image"
-        description="Select a scan, choose a model and an explainability method, then run the analysis."
+        description="Upload a chest X-ray to run the MobileNetV2 classifier and Grad-CAM explanation."
         actions={<ApiStatus />}
       />
 
@@ -109,7 +107,7 @@ export default function AnalyzePage() {
             <h2 id="settings-heading" className="text-lg font-medium text-plum">
               Analysis settings
             </h2>
-            <Select id="model" label="Model" value={model} onChange={setModel} options={MODELS} disabled={loading} />
+          <Select id="model" label="Model" value={model} onChange={setModel} options={MODELS} disabled />
             <Select
               id="method"
               label="Explainability method"
@@ -117,7 +115,7 @@ export default function AnalyzePage() {
               onChange={setMethod}
               options={XAI_METHODS}
               hint={methodHint}
-              disabled={loading}
+              disabled
             />
             <Button size="lg" onClick={run} disabled={loading} className="mt-2 w-full">
               {loading ? (

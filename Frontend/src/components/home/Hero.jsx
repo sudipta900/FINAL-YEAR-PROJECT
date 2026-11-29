@@ -20,8 +20,8 @@ export default function Hero() {
           See what the model sees.
         </motion.h1>
         <motion.p className="mt-6 max-w-xl text-pretty text-lg leading-relaxed text-muted" {...fade(0.16)}>
-          Automated disease detection for X-ray, CT and MRI — paired with Grad-CAM, LIME and SHAP heatmaps that show
-          exactly which regions drove every prediction.
+          A research prototype for chest X-ray NORMAL/PNEUMONIA classification, paired with Grad-CAM maps that visualize
+          model attention. Other scan types and disease categories are not supported.
         </motion.p>
         <motion.div className="mt-9 flex flex-wrap gap-3" {...fade(0.24)}>
           <Button to="/analyze" size="lg">
@@ -34,9 +34,9 @@ export default function Hero() {
         </motion.div>
         <motion.dl className="mt-12 grid max-w-md grid-cols-3 gap-6 border-t border-lavender-light pt-6" {...fade(0.32)}>
           {[
-            ['0.96', 'Best AUC'],
-            ['3', 'CNN backbones'],
-            ['4', 'XAI methods'],
+            ['2', 'X-ray classes'],
+            ['1', 'CNN backbone'],
+            ['1', 'XAI method'],
           ].map(([v, k]) => (
             <div key={k}>
               <dt className="text-xs text-muted">{k}</dt>

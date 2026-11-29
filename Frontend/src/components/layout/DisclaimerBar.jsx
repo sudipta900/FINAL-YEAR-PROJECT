@@ -9,7 +9,7 @@ export default function DisclaimerBar() {
         <ShieldAlert className="size-4 shrink-0 text-pink" aria-hidden="true" />
         <p>
           <span className="font-medium">{DISCLAIMER}</span>
-          {isDemoMode && <span className="text-lavender"> Running in demo mode with simulated predictions.</span>}
+          {isDemoMode && <span className="text-lavender"> Backend URL is not configured.</span>}
         </p>
       </div>
     </div>

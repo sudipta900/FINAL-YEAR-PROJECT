@@ -10,9 +10,7 @@ export const NAV = [
   {
     label: 'Models',
     items: [
-      { label: 'DenseNet121', to: '/performance#densenet121', desc: 'Dense connectivity, compact and accurate' },
-      { label: 'ResNet50', to: '/performance#resnet50', desc: 'Residual baseline for comparison' },
-      { label: 'EfficientNet', to: '/performance#efficientnet', desc: 'Compound-scaled, efficient inference' },
+      { label: 'MobileNetV2', to: '/performance', desc: 'Transfer-learned chest X-ray classifier' },
       { label: 'Model performance', to: '/performance', desc: 'ROC curves, confusion matrices, metrics' },
     ],
   },

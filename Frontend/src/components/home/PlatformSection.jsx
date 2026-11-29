@@ -1,10 +1,10 @@
 import { Activity, Brain, FileText, Layers } from 'lucide-react'
 
 const FEATURES = [
-  { icon: Layers, title: 'Multi-modality input', body: 'Upload PNG, JPEG or DICOM studies from X-ray, CT and MRI.' },
-  { icon: Brain, title: 'Three CNN backbones', body: 'Compare DenseNet121, ResNet50 and EfficientNet on the same image.' },
-  { icon: Activity, title: 'Calibrated confidence', body: 'Per-class probabilities with a clear confidence gauge.' },
-  { icon: FileText, title: 'Shareable reports', body: 'Export a PDF with prediction, heatmap and explanation.' },
+  { icon: Layers, title: 'Chest X-ray input', body: 'Analyze PNG or JPEG chest X-rays up to 10 MB.' },
+  { icon: Brain, title: 'MobileNetV2 classifier', body: 'Transfer-learned binary classifier for NORMAL and PNEUMONIA.' },
+  { icon: Activity, title: 'Model scores', body: 'See per-class scores and model confidence; these are not clinically validated probabilities.' },
+  { icon: FileText, title: 'Research reports', body: 'Export a local PDF with the prediction, heatmap and explanation.' },
 ]
 
 export default function PlatformSection() {

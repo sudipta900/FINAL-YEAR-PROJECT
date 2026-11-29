@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: lumina-xai-api
+    runtime: python
+    rootDir: Backend
+    buildCommand: pip install -r requirements.txt && python download_model.py
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: MODEL_VERSION
+        value: 1.0.0
+      - key: ALLOWED_ORIGINS
+        value: https://final-year-project-x402.onrender.com,http://localhost:3000
+      - key: MODEL_ARTIFACT_URL
+        sync: false
+      - key: MODEL_SHA256
+        sync: false

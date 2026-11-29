@@ -11,8 +11,8 @@ const EXTENSIONS = Object.values(ACCEPTED_TYPES).flat()
 
 export function validateFile(file) {
   const ext = `.${file.name.split('.').pop()?.toLowerCase()}`
-  if (!EXTENSIONS.includes(ext) && !Object.keys(ACCEPTED_TYPES).includes(file.type)) {
-    return 'Unsupported file type. Please upload a PNG, JPEG or DICOM (.dcm) file.'
+  if (!EXTENSIONS.includes(ext) || !['image/png', 'image/jpeg'].includes(file.type)) {
+    return 'Unsupported file type. Please upload a PNG or JPEG chest X-ray.'
   }
   if (file.size > MAX_FILE_SIZE) return `File is too large. Maximum size is ${formatBytes(MAX_FILE_SIZE)}.`
   return null
@@ -88,7 +88,7 @@ export default function Dropzone({ file, previewUrl, onSelect, onClear, error, d
             or <span className="font-medium text-maroon underline underline-offset-4">browse files</span>
           </span>
         </span>
-        <span className="text-xs text-muted">PNG, JPEG or DICOM · up to {formatBytes(MAX_FILE_SIZE)}</span>
+        <span className="text-xs text-muted">PNG or JPEG · up to {formatBytes(MAX_FILE_SIZE)}</span>
         <input
           ref={inputRef}
           id="file-upload"
