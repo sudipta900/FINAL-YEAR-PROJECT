@@ -10,17 +10,17 @@ export default function PerformancePage() {
   const cards = useMemo(() => metrics ? [
     ['Accuracy', metrics.accuracy], ['Precision', metrics.precision], ['Recall', metrics.recall], ['F1-score', metrics.f1],
     ['ROC-AUC', metrics.roc_auc], ['Sensitivity', metrics.sensitivity], ['Specificity', metrics.specificity],
-  ].map(([label, value]) => ({ label, value: `${(Number(value) * 100).toFixed(1)}%` })) : [], [metrics])
+  ].filter(([, value]) => value != null).map(([label, value]) => ({ label, value: `${(Number(value) * 100).toFixed(2)}%` })) : [], [metrics])
   return (
     <div className="container-site">
       <PageHeader
         eyebrow="Model performance"
         title="Model performance"
-        description="Evaluation results from the held-out Kaggle chest X-ray test split."
+        description="Evaluation results reported for the configured model. Validation metrics come from its model config; test metrics are shown when available."
       />
       <div className="flex flex-col gap-6">
         {isLoading ? <div className="card">Loading evaluation results…</div> : !metrics ? <div role="status" className="card"><h2 className="text-lg font-medium">Evaluation metrics unavailable</h2><p className="mt-2 text-sm text-muted">{error ? 'Connect to the backend to view its evaluation.' : data?.message || 'Train and evaluate the model before metrics can be displayed. No sample metrics are shown.'}</p></div> : <>
-          <div className="card"><p className="text-sm text-muted">{modelInfo?.architecture || 'MobileNetV2'} · {metrics.test_images ?? 'Held-out'} test images</p><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map(({label,value}) => <div key={label}><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl text-plum">{value}</p></div>)}</div></div>
+          <div className="card"><p className="text-sm text-muted">{modelInfo?.architecture || 'MobileNetV2'} · {metrics.test_images != null ? `${metrics.test_images} test images` : 'validation metrics from model config'}</p><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map(({label,value}) => <div key={label}><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl text-plum">{value}</p></div>)}</div></div>
           {metrics.confusion_matrix && <section className="card"><h2 className="text-lg font-medium">Confusion matrix · rows actual, columns predicted</h2><div className="mt-4 grid max-w-sm grid-cols-3 gap-2 text-center"> <span />{['NORMAL','PNEUMONIA'].map(x=><span key={x} className="text-xs">{x}</span>)}{metrics.confusion_matrix.map((row,i)=><FragmentRow key={i} row={row} label={['NORMAL','PNEUMONIA'][i]} />)}</div></section>}
           {metrics.training_history && <div className="grid gap-6 md:grid-cols-2"><HistoryChart history={metrics.training_history} name="accuracy" /><HistoryChart history={metrics.training_history} name="loss" /></div>}
         </>}

@@ -1,0 +1,23 @@
+{
+    "model_name": "MobileNetV2",
+    "input_shape": [
+        224,
+        224,
+        3
+    ],
+    "input_format": "RGB",
+    "input_pixel_range": [
+        0,
+        255
+    ],
+    "external_preprocessing": "None - preprocessing is embedded in the model",
+    "classes": {
+        "0": "NORMAL",
+        "1": "PNEUMONIA"
+    },
+    "classification_threshold": 0.36,
+    "validation_accuracy": "97.95%",
+    "validation_precision": "98.06%",
+    "validation_recall": "97.82%",
+    "validation_f1_score": "97.94%"
+}

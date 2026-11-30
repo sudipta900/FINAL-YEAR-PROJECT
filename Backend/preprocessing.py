@@ -20,8 +20,18 @@ def open_image(data: bytes) -> Image.Image:
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise InvalidImage("The uploaded file is not a valid, readable JPEG or PNG image.") from exc
 
-def preprocess_image(image: Image.Image) -> np.ndarray:
-    from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
-    resized = image.resize(IMAGE_SIZE, Image.Resampling.LANCZOS)
+def preprocess_image(image: Image.Image, config=None) -> np.ndarray:
+    from predict import load_model_config
+    config = config if config is not None else load_model_config()
+    shape = config.get("input_shape", [IMAGE_SIZE[0], IMAGE_SIZE[1], 3])
+    width, height = int(shape[1]), int(shape[0])
+    resized = image.convert(config.get("input_format", "RGB")).resize((width, height), Image.Resampling.LANCZOS)
     array = np.asarray(resized, dtype=np.float32)
-    return np.expand_dims(preprocess_input(array), axis=0)
+    pixel_range = config.get("input_pixel_range", [0, 255])
+    lo, hi = float(pixel_range[0]), float(pixel_range[1])
+    array = array / 255.0 * (hi - lo) + lo
+    preprocessing = str(config.get("external_preprocessing", "")).lower()
+    if "mobilenet" in preprocessing:
+        from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
+        array = preprocess_input(array)
+    return np.expand_dims(array, axis=0)

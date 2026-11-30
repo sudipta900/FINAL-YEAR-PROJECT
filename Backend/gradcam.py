@@ -1,8 +1,11 @@
 """Grad-CAM utilities for the binary sigmoid MobileNetV2 classifier."""
 import base64
+import logging
 from io import BytesIO
 import numpy as np
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 def _find_last_conv(model):
     for layer in reversed(model.layers):
@@ -17,18 +20,22 @@ def _find_last_conv(model):
 def explain(model, input_tensor, original: Image.Image, opacity: float = 0.45) -> dict:
     import tensorflow as tf
     try:
-        base = model.get_layer("mobilenetv2_base")
-        classifier = model.get_layer("classifier_head")
-    except ValueError:
-        return {"heatmap": None, "overlay": None}
-    conv = _find_last_conv(base)
-    if conv is None: return {"heatmap": None, "overlay": None}
-    try:
-        feature_model = tf.keras.Model(base.input, conv.output)
+        # Find the nested convolutional backbone and preserve any preprocessing
+        # layers that appear before it in the full model.
+        base = next((layer for layer in reversed(model.layers) if hasattr(layer, "layers") and _find_last_conv(layer) is not None), None)
+        if base is None: return {"heatmap": None, "overlay": None}
+        conv = _find_last_conv(base)
+        base_index = model.layers.index(base)
+        prefix_tensor = model.inputs if base_index == 0 else model.layers[base_index - 1].output
+        preprocess_model = tf.keras.Model(model.inputs, prefix_tensor)
+        score_tensor = base.output
+        for layer in model.layers[base_index + 1:]:
+            score_tensor = layer(score_tensor)
+        feature_model = tf.keras.Model(base.input, [conv.output, score_tensor])
+
         with tf.GradientTape() as tape:
-            conv_output = feature_model(input_tensor, training=False)
-            score = classifier(base(input_tensor, training=False), training=False)
-            # For sigmoid p(PNEUMONIA), NORMAL is 1-p and PNEUMONIA is p.
+            backbone_input = preprocess_model(input_tensor, training=False)
+            conv_output, score = feature_model(backbone_input, training=False)
             target = score[:, 0] if float(score[0, 0].numpy()) >= 0.5 else 1.0 - score[:, 0]
         grads = tape.gradient(target, conv_output)
         if grads is None:
@@ -51,4 +58,5 @@ def explain(model, input_tensor, original: Image.Image, opacity: float = 0.45) -
             return base64.b64encode(buff.getvalue()).decode("ascii")
         return {"heatmap": encode(heat_rgb), "overlay": encode(overlay)}
     except Exception:
+        logger.exception("Grad-CAM generation failed")
         return {"heatmap": None, "overlay": None}

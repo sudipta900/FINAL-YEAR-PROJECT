@@ -1,7 +1,7 @@
-export function toDataUrl(base64OrUrl) {
+export function toDataUrl(base64OrUrl, mimeType = 'image/png') {
   if (!base64OrUrl) return null
-  if (/^(data:|blob:|https?:|\/)/.test(base64OrUrl)) return base64OrUrl
-  return `data:image/png;base64,${base64OrUrl}`
+  if (/^(data:|blob:|https?:)/.test(base64OrUrl)) return base64OrUrl
+  return `data:${mimeType};base64,${base64OrUrl}`
 }
 
 export function loadImage(src) {
