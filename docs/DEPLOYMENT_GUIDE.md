@@ -2,14 +2,27 @@
 
 ## Render backend
 
-Use the repository `render.yaml` blueprint. It creates a Python 3.11 web service rooted at `Backend`, installs `requirements.txt`, starts Uvicorn, and checks `/health`. Add the deployed frontend origin to `ALLOWED_ORIGINS`. Ensure the trained `lumina_model.keras`, class mapping, metadata, and evaluation JSON are available at runtime.
+Use the repository `render.yaml` Blueprint. It creates a Python 3.11 web service rooted at `Backend`, installs `requirements.txt`, downloads and verifies the model artifacts, starts Uvicorn, and checks `/health`.
 
-Model and dataset binaries are ignored by Git. If model size exceeds repository limits, place the artifact in controlled HTTPS object storage and set Render's `MODEL_ARTIFACT_URL` and `MODEL_SHA256` environment variables. The build runs `download_model.py`, which streams the artifact, verifies SHA-256, and installs it only when the checksum matches. Do not put signed private URLs in committed files. Never commit credentials or a public medical image dataset copy.
+### Upload the four model artifacts
+
+The `.keras` model files are excluded from Git. Put each file in HTTPS object storage that provides a direct download URL, then configure the URL and SHA-256 variables below in the Render service's Environment page. Do not commit private or temporary signed URLs to the repository.
+
+| Model | Render URL variable | Render checksum variable |
+| --- | --- | --- |
+| MobileNetV2, 98% | `MODEL_ARTIFACT_URL_MOBILENETV2_98` | `MODEL_SHA256_MOBILENETV2_98` |
+| MobileNetV2, 97.46% | `MODEL_ARTIFACT_URL_MOBILENETV2_97` | `MODEL_SHA256_MOBILENETV2_97` |
+| DenseNet121 | `MODEL_ARTIFACT_URL_DENSENET121` | `MODEL_SHA256_DENSENET121` |
+| EfficientNetB0 | `MODEL_ARTIFACT_URL_EFFICIENTNETB0` | `MODEL_SHA256_EFFICIENTNETB0` |
+
+On Windows, get each checksum with `Get-FileHash Backend/models/pneumonia/<model-file>.keras -Algorithm SHA256`. Copy the 64-character `Hash` value into the matching Render variable. `REQUIRE_ALL_MODELS=true` makes the build stop if any URL or checksum is missing. The downloader verifies every file before placing it in the model directory. `/api/models` lists which artifacts the running service found.
+
+If this Blueprint already exists, Render does not prompt for new `sync: false` variables when it is updated. Add the variables above manually in the service's Environment page, then choose **Save, rebuild, and deploy**. Add the public frontend origin to `ALLOWED_ORIGINS` as a comma-separated value.
 
 ## Frontend
 
-Configure `VITE_API_BASE_URL` to the backend origin at frontend build time, then use existing Vite build/deployment setup. Existing public frontend: https://final-year-project-x402.onrender.com. The backend deployment has not been performed or verified as part of this workspace change.
+Configure `VITE_API_BASE_URL` to the backend's `https://<service-name>.onrender.com` URL in the frontend's build environment, then rebuild/redeploy the frontend. Existing public frontend: https://final-year-project-x402.onrender.com.
 
 ## Resource notes
 
-TensorFlow CPU inference can exceed very small service memory limits. Measure cold start and memory on the selected plan. If the plan is insufficient, consider a compatible optimized inference runtime only after validating model outputs and retaining a Grad-CAM-capable gradient path. The current implementation uses TensorFlow to preserve Grad-CAM.
+The backend keeps only the currently selected model in memory and switches models on demand. TensorFlow still needs substantial memory for startup and inference. Render's Free web service has 512 MB RAM and can spin down after 15 minutes without traffic; check current Render limits before choosing a plan. If the service restarts during model loading or inference, use a larger plan. The current implementation uses TensorFlow to preserve Grad-CAM.

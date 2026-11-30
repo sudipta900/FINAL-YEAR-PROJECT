@@ -1,21 +1,18 @@
-"""Optionally fetch a model artifact at build time and verify SHA-256 before use."""
+"""Fetch configured model artifacts at build time and verify their SHA-256."""
 import hashlib
 import os
 from pathlib import Path
 import tempfile
 from urllib.request import Request, urlopen
-from config import MODEL_PATH
+from config import DEFAULT_MODEL_ID, MODEL_ARTIFACTS, MODEL_DIR, MODEL_PATH
 
-def main():
-    url=os.getenv('MODEL_ARTIFACT_URL','').strip(); expected=os.getenv('MODEL_SHA256','').strip().lower()
-    if not url:
-        print('MODEL_ARTIFACT_URL is unset; backend will start without a model.')
-        return
-    if not url.startswith('https://') or len(expected)!=64:
-        raise SystemExit('Set an HTTPS MODEL_ARTIFACT_URL and its 64-character MODEL_SHA256 checksum.')
-    MODEL_PATH.parent.mkdir(parents=True,exist_ok=True)
+def download(model_id, artifact, url, expected):
+    destination = MODEL_PATH if model_id == DEFAULT_MODEL_ID else MODEL_DIR / artifact['file']
+    if not url.startswith('https://') or len(expected) != 64:
+        raise SystemExit(f'{model_id}: set an HTTPS model URL and its 64-character SHA-256 checksum.')
+    destination.parent.mkdir(parents=True, exist_ok=True)
     digest=hashlib.sha256(); size=0
-    with tempfile.NamedTemporaryFile(dir=MODEL_PATH.parent,delete=False,suffix='.part') as tmp:
+    with tempfile.NamedTemporaryFile(dir=destination.parent,delete=False,suffix='.part') as tmp:
         temp=Path(tmp.name)
         try:
             with urlopen(Request(url,headers={'User-Agent':'Lumina-XAI-model-fetch/1.0'}),timeout=60) as response:
@@ -26,10 +23,33 @@ def main():
                     if size > 1024*1024*1024: raise SystemExit('Model artifact exceeds the 1 GiB safety limit.')
                     digest.update(block); tmp.write(block)
             actual=digest.hexdigest()
-            if actual != expected: raise SystemExit(f'Model SHA-256 verification failed (received {actual}).')
-            temp.replace(MODEL_PATH)
-            print(f'Model artifact verified and installed ({size} bytes, SHA-256 {actual}).')
+            if actual != expected.lower(): raise SystemExit(f'{model_id}: SHA-256 verification failed (received {actual}).')
+            temp.replace(destination)
+            print(f'{model_id}: artifact verified and installed ({size} bytes, SHA-256 {actual}).')
         finally:
             if temp.exists(): temp.unlink()
+
+def main():
+    require_all = os.getenv('REQUIRE_ALL_MODELS', '').strip().lower() in {'1', 'true', 'yes'}
+    missing = []
+    for model_id, artifact in MODEL_ARTIFACTS.items():
+        suffix = model_id.upper()
+        url = os.getenv(f'MODEL_ARTIFACT_URL_{suffix}', '').strip()
+        expected = os.getenv(f'MODEL_SHA256_{suffix}', '').strip().lower()
+        if model_id == DEFAULT_MODEL_ID:
+            url = url or os.getenv('MODEL_ARTIFACT_URL', '').strip()
+            expected = expected or os.getenv('MODEL_SHA256', '').strip().lower()
+        if not url and not expected:
+            destination = MODEL_PATH if model_id == DEFAULT_MODEL_ID else MODEL_DIR / artifact['file']
+            if destination.is_file():
+                print(f'{model_id}: using model artifact already present in the build.')
+            elif require_all:
+                missing.append(model_id)
+            else:
+                print(f'{model_id}: no URL configured; skipping.')
+            continue
+        download(model_id, artifact, url, expected)
+    if missing:
+        raise SystemExit('Missing model URLs/checksums for: ' + ', '.join(missing))
 
 if __name__=='__main__': main()

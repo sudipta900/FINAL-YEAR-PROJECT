@@ -2,6 +2,8 @@
 import json
 import logging
 import time
+import gc
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -14,6 +16,7 @@ from schemas import HealthResponse, ModelInfo, PredictionResponse
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("lumina")
+_MODEL_SWITCH_LOCK = threading.RLock()
 DISCLAIMER = "This application is an academic research prototype. Its predictions are not medical diagnoses and must not replace professional medical advice."
 
 @asynccontextmanager
@@ -22,12 +25,14 @@ async def lifespan(app: FastAPI):
         default_artifacts = load_artifacts(DEFAULT_MODEL_ID)
         app.state.models = {DEFAULT_MODEL_ID: default_artifacts}
         app.state.model, app.state.classes, app.state.metadata = default_artifacts
+        app.state.current_model_id = DEFAULT_MODEL_ID
         logger.info("Model startup complete; loaded=%s", app.state.model is not None)
     except Exception:
         logger.exception("Model could not be loaded")
         from predict import load_model_config
         app.state.models = {}
         app.state.model, app.state.classes, app.state.metadata = None, ["NORMAL", "PNEUMONIA"], load_model_config()
+        app.state.current_model_id = None
     yield
 
 app = FastAPI(title="Lumina XAI API", description="Educational chest X-ray classification and Grad-CAM explanations.", version="1.0.0", lifespan=lifespan)
@@ -74,13 +79,28 @@ async def read_upload(file: UploadFile):
 def run_inference(data, image, opacity=0.45, model_id=DEFAULT_MODEL_ID):
     if model_id not in MODEL_ARTIFACTS:
         raise HTTPException(422, "Choose a model from the available pneumonia models.")
-    try:
-        if model_id not in app.state.models:
-            app.state.models[model_id] = load_artifacts(model_id)
+    with _MODEL_SWITCH_LOCK:
+        if app.state.current_model_id != model_id or model_id not in app.state.models:
+            if app.state.current_model_id is not None:
+                app.state.models.clear()
+                app.state.model = None
+                app.state.classes = ["NORMAL", "PNEUMONIA"]
+                app.state.metadata = {}
+                import tensorflow as tf
+                tf.keras.backend.clear_session()
+                gc.collect()
+            try:
+                selected = load_artifacts(model_id)
+            except Exception as exc:
+                logger.exception("Selected model could not be loaded: %s", model_id)
+                raise HTTPException(503, f"The selected model ({MODEL_ARTIFACTS[model_id]['label']}) is unavailable.") from exc
+            app.state.models = {model_id: selected}
+            app.state.model, app.state.classes, app.state.metadata = selected
+            app.state.current_model_id = model_id
         model, classes, metadata = app.state.models[model_id]
-    except Exception as exc:
-        logger.exception("Selected model could not be loaded: %s", model_id)
-        raise HTTPException(503, f"The selected model ({MODEL_ARTIFACTS[model_id]['label']}) is unavailable.") from exc
+        return _predict_with_model(model, classes, metadata, data, image, opacity)
+
+def _predict_with_model(model, classes, metadata, data, image, opacity):
     start = time.perf_counter()
     tensor = preprocess_image(image, metadata)
     pneumonia = predict_probability(model, tensor)

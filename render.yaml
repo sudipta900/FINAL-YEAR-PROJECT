@@ -13,7 +13,21 @@ services:
         value: 1.0.0
       - key: ALLOWED_ORIGINS
         value: https://final-year-project-x402.onrender.com,http://localhost:3000
-      - key: MODEL_ARTIFACT_URL
+      - key: REQUIRE_ALL_MODELS
+        value: "true"
+      - key: MODEL_ARTIFACT_URL_MOBILENETV2_98
         sync: false
-      - key: MODEL_SHA256
+      - key: MODEL_SHA256_MOBILENETV2_98
+        sync: false
+      - key: MODEL_ARTIFACT_URL_MOBILENETV2_97
+        sync: false
+      - key: MODEL_SHA256_MOBILENETV2_97
+        sync: false
+      - key: MODEL_ARTIFACT_URL_DENSENET121
+        sync: false
+      - key: MODEL_SHA256_DENSENET121
+        sync: false
+      - key: MODEL_ARTIFACT_URL_EFFICIENTNETB0
+        sync: false
+      - key: MODEL_SHA256_EFFICIENTNETB0
         sync: false
