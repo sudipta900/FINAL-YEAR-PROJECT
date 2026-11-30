@@ -21,7 +21,7 @@ If this Blueprint already exists, Render does not prompt for new `sync: false` v
 
 ## Frontend
 
-Configure `VITE_API_BASE_URL` to the backend's `https://<service-name>.onrender.com` URL in the frontend's build environment, then rebuild/redeploy the frontend. Existing public frontend: https://final-year-project-x402.onrender.com.
+The frontend uses the backend URL hardcoded in `Frontend/src/api/client.js`; it does not depend on environment variables. The Render Blueprint includes a static frontend service named `lumina-xai-frontend` and allows its origin plus the existing public frontend origin (`https://final-year-project-x402.onrender.com`) through backend CORS. Existing public frontend: https://final-year-project-x402.onrender.com.
 
 ## Resource notes
 

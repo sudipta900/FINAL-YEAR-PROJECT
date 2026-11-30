@@ -1,6 +1,6 @@
 # Architecture
 
-The Vite React frontend calls a FastAPI service over HTTP. `Frontend/src/api/client.js` centralizes API access and reads `VITE_API_BASE_URL`. The backend validates content and size, decodes with Pillow, converts to RGB, resizes to 224 × 224, and applies MobileNetV2 preprocessing once. No uploaded image is written to disk.
+The Vite React frontend calls the hardcoded FastAPI service URL in `Frontend/src/api/client.js`. The backend validates content and size, decodes with Pillow, converts to RGB, resizes to 224 × 224, and applies MobileNetV2 preprocessing once. No uploaded image is written to disk.
 
 The Keras model returns a single sigmoid score interpreted as P(PNEUMONIA); NORMAL is 1 minus that score. Class mapping is fixed as index 0 NORMAL and index 1 PNEUMONIA. Grad-CAM gradients target the predicted class score and the last convolution layer. The API returns model attention images, which are not confirmed disease locations.
 

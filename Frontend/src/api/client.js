@@ -1,8 +1,8 @@
 import axios from 'axios'
 import { toDataUrl } from '../lib/image.js'
 
-export const API_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
-export const isDemoMode = !API_URL
+export const API_URL = 'https://final-year-project-y05a.onrender.com'
+export const isDemoMode = false
 const http = axios.create({ baseURL: API_URL, timeout: 120000 })
 const norm = (n) => { const value = Number(n) || 0; return value > 1 ? value / 100 : value }
 
@@ -20,21 +20,17 @@ export function normalizeEntry(raw = {}) {
 }
 
 export async function predict({ file, model }) {
-  if (!API_URL) throw new Error('Backend URL is not configured. Set VITE_API_BASE_URL to the FastAPI service URL.')
   const form = new FormData(); form.append('file', file); if (model) form.append('model', model)
   const { data } = await http.post('/api/predict', form)
   return normalizeEntry({ ...data, fileName: file.name, originalUrl: URL.createObjectURL(file) })
 }
 export async function getMetrics() {
-  if (!API_URL) throw new Error('Backend URL is not configured.')
   const { data } = await http.get('/api/metrics', { timeout: 10000 }); return data
 }
 export async function getModelInfo() {
-  if (!API_URL) throw new Error('Backend URL is not configured.')
   const { data } = await http.get('/api/model-info', { timeout: 10000 }); return data
 }
 export async function getHealth() {
-  if (!API_URL) throw new Error('Backend URL is not configured.')
   const { data } = await http.get('/health', { timeout: 8000 }); return data
 }
 export async function getHistory() { return [] }
