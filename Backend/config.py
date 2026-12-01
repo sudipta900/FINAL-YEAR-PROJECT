@@ -1,10 +1,21 @@
 """Runtime configuration for Lumina XAI."""
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = BASE_DIR / "models" / "pneumonia"
-MODEL_CONFIG_PATH = Path(os.getenv("MODEL_CONFIG_PATH", MODEL_DIR / "Pneumonia_Model_Config.json"))
+
+load_dotenv(BASE_DIR / ".env")
+
+
+def _configured_path(name, default):
+    value = os.getenv(name)
+    path = Path(value) if value else default
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+MODEL_DIR = _configured_path("MODEL_DIR", BASE_DIR / "models" / "pneumonia")
+MODEL_CONFIG_PATH = _configured_path("MODEL_CONFIG_PATH", MODEL_DIR / "Pneumonia_Model_Config.json")
 DEFAULT_MODEL_ID = "mobilenetv2_98"
 MODEL_ARTIFACTS = {
     "mobilenetv2_98": {"file": "MobileNetV2_Accuracy_98.keras", "name": "MobileNetV2", "label": "MobileNetV2 (98% accuracy)"},
@@ -12,7 +23,7 @@ MODEL_ARTIFACTS = {
     "densenet121": {"file": "DenseNet121_Pneumonia.keras", "name": "DenseNet121", "label": "DenseNet121"},
     "efficientnetb0": {"file": "EfficientNetB0_Pneumonia.keras", "name": "EfficientNetB0", "label": "EfficientNetB0"},
 }
-MODEL_PATH = Path(os.getenv("MODEL_PATH", MODEL_DIR / MODEL_ARTIFACTS[DEFAULT_MODEL_ID]["file"]))
+MODEL_PATH = _configured_path("MODEL_PATH", MODEL_DIR / MODEL_ARTIFACTS[DEFAULT_MODEL_ID]["file"])
 CLASS_NAMES_PATH = BASE_DIR / "models" / "class_names.json"
 METRICS_PATH = BASE_DIR / "models" / "metrics.json"
 METADATA_PATH = BASE_DIR / "models" / "model_metadata.json"
