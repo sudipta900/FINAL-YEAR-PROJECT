@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { toDataUrl } from '../lib/image.js'
 
-export const API_URL = 'https://final-year-project-y05a.onrender.com'
+export const API_URL = import.meta.env.VITE_API_BASE_URL;
 export const isDemoMode = false
 const http = axios.create({ baseURL: API_URL, timeout: 120000 })
 const norm = (n) => { const value = Number(n) || 0; return value > 1 ? value / 100 : value }
