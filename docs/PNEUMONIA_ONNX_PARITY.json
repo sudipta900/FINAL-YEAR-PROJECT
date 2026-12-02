@@ -1,0 +1,24 @@
+{
+  "disease_type": "pneumonia",
+  "onnx_file": "D:\\FINAL YEAR PROJECT\\FINAL-YEAR-PROJECT\\Backend\\models\\pneumonia\\pneumonia_inference.onnx",
+  "input_layout": "NHWC",
+  "samples": [
+    {
+      "file": "sample-chest-xray.png",
+      "keras_prediction": "NORMAL",
+      "onnx_prediction": "NORMAL",
+      "predictions_agree": true,
+      "keras_gradcam_available": true,
+      "onnx_gradcam_available": true,
+      "keras_score": 0.0006734539638273418,
+      "onnx_score": 0.0006734132766723633,
+      "onnx_latency_ms": 19.8
+    }
+  ],
+  "all_predictions_agree": true,
+  "max_probability_difference": 4.068715497851372e-08,
+  "mean_probability_difference": 4.068715497851372e-08,
+  "gradcam_map_max_abs_difference": 3.2186508178710938e-06,
+  "gradcam_map_mean_abs_difference": 1.1169788649567636e-06,
+  "test_scope": "parity only; the image set is not a pneumonia accuracy evaluation"
+}

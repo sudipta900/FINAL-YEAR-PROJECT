@@ -42,7 +42,7 @@ export default function ImageComparison({ entry, opacity, onOpacityChange }) {
         <figure>
           <HeatmapImage
             src={entry.originalUrl}
-            heatmap={entry.heatmap}
+            heatmap={entry.gradcamAvailable ? entry.heatmap : null}
             opacity={opacity}
             alt={`${entry.method} heatmap overlay on ${entry.fileName}`}
             className="aspect-square rounded-xl"
@@ -72,7 +72,9 @@ export default function ImageComparison({ entry, opacity, onOpacityChange }) {
           value={opacity}
           onChange={(e) => onOpacityChange(Number(e.target.value))}
           className="w-full accent-maroon"
+          disabled={!entry.gradcamAvailable}
         />
+        {!entry.gradcamAvailable && <p className="mt-2 text-sm text-muted">Grad-CAM was unavailable because no positive activation was found.</p>}
       </div>
     </section>
   )

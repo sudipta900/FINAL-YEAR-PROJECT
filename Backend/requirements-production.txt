@@ -1,0 +1,10 @@
+# Small CPU-only runtime for both production models. Framework packages are
+# used only for local training/export/parity and are not installed on Render.
+fastapi==0.115.12
+uvicorn==0.34.2
+python-multipart==0.0.20
+pillow==11.2.1
+numpy==1.26.4
+onnxruntime==1.32.0
+pydantic==2.11.4
+python-dotenv==1.2.2

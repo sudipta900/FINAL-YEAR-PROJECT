@@ -50,11 +50,6 @@ export default function AnalyzePage() {
   }
 
   const run = async () => {
-    if (scanType !== 'pneumonia') {
-      setError(`${SCAN_TYPES.find((type) => type.value === scanType)?.label} analysis is not available yet. Choose Pneumonia test to continue.`)
-      setStatus('error')
-      return
-    }
     if (!file) {
       setFileError('Please choose an image to analyze.')
       return
@@ -62,7 +57,7 @@ export default function AnalyzePage() {
     setStatus('loading')
     setError(null)
     try {
-      const result = await predict({ file, model, method })
+      const result = await predict({ file, model, method, diseaseType: scanType, includeGradcam: true })
       setCurrent(result)
       mutate('history')
       navigate('/results')
@@ -80,18 +75,13 @@ export default function AnalyzePage() {
       <PageHeader
         eyebrow="Analyze"
         title="Upload a medical image"
-        description="Choose an imaging test. Pneumonia testing currently analyzes chest X-rays with the available classification model."
+        description="Choose a research model for a chest X-ray or brain MRI. Results are not clinical diagnoses."
         actions={<ApiStatus />}
       />
 
       <div className="grid gap-8 lg:grid-cols-[1.3fr_1fr]">
         <div>
-          {scanType !== 'pneumonia' ? (
-            <div role="status" className="card flex min-h-64 flex-col justify-center">
-              <h2 className="text-lg font-medium text-plum">{SCAN_TYPES.find((type) => type.value === scanType)?.label} analysis is not available yet</h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted">The connected backend currently supports chest X-ray pneumonia testing only. Choose Pneumonia test to upload an image.</p>
-            </div>
-          ) : loading ? (
+          {loading ? (
             <AnalysisSkeleton model={model} method={method} />
           ) : (
             <Dropzone
@@ -142,7 +132,7 @@ export default function AnalyzePage() {
               hint={methodHint}
               disabled
             />}
-            <Button size="lg" onClick={run} disabled={loading || scanType !== 'pneumonia'} className="mt-2 w-full">
+            <Button size="lg" onClick={run} disabled={loading} className="mt-2 w-full">
               {loading ? (
                 <>
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />

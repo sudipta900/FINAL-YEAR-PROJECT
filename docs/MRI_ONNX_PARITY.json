@@ -1,0 +1,77 @@
+{
+  "disease_type": "mri",
+  "onnx_file": "D:\\FINAL YEAR PROJECT\\FINAL-YEAR-PROJECT\\Backend\\models\\mri\\mri_inference.onnx",
+  "input_layout": "NCHW",
+  "samples": [
+    {
+      "sample_folder": "glioma",
+      "file": "glioma_1.jpg",
+      "torch_prediction": "glioma",
+      "onnx_prediction": "glioma",
+      "predictions_agree": true,
+      "torch_gradcam_available": true,
+      "onnx_gradcam_available": true,
+      "onnx_latency_ms": 580.29,
+      "probabilities": {
+        "glioma": 0.9804531335830688,
+        "meningioma": 0.005893935449421406,
+        "notumor": 0.008091029711067677,
+        "pituitary": 0.005561753176152706
+      }
+    },
+    {
+      "sample_folder": "meningioma",
+      "file": "meningioma_1.jpg",
+      "torch_prediction": "meningioma",
+      "onnx_prediction": "meningioma",
+      "predictions_agree": true,
+      "torch_gradcam_available": true,
+      "onnx_gradcam_available": true,
+      "onnx_latency_ms": 546.73,
+      "probabilities": {
+        "glioma": 0.005880963522940874,
+        "meningioma": 0.9825200438499451,
+        "notumor": 0.006744110956788063,
+        "pituitary": 0.004854831378906965
+      }
+    },
+    {
+      "sample_folder": "notumor",
+      "file": "notumor_1.jpg",
+      "torch_prediction": "notumor",
+      "onnx_prediction": "notumor",
+      "predictions_agree": true,
+      "torch_gradcam_available": true,
+      "onnx_gradcam_available": true,
+      "onnx_latency_ms": 541.86,
+      "probabilities": {
+        "glioma": 0.0023041553795337677,
+        "meningioma": 0.002403374295681715,
+        "notumor": 0.9933245778083801,
+        "pituitary": 0.0019679260440170765
+      }
+    },
+    {
+      "sample_folder": "pituitary",
+      "file": "pituitary_1.jpg",
+      "torch_prediction": "pituitary",
+      "onnx_prediction": "pituitary",
+      "predictions_agree": true,
+      "torch_gradcam_available": true,
+      "onnx_gradcam_available": true,
+      "onnx_latency_ms": 540.33,
+      "probabilities": {
+        "glioma": 0.0028502733912318945,
+        "meningioma": 0.0034636736381798983,
+        "notumor": 0.0051268115639686584,
+        "pituitary": 0.9885591864585876
+      }
+    }
+  ],
+  "all_predictions_agree": true,
+  "max_probability_difference": 1.1920928955078125e-07,
+  "mean_probability_difference": 8.803908713161945e-09,
+  "gradcam_map_max_abs_difference": 4.76837158203125e-07,
+  "gradcam_map_mean_abs_difference": 7.084466435713921e-08,
+  "test_scope": "one smoke-test image per demo class; not an accuracy evaluation"
+}

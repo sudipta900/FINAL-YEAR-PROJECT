@@ -31,3 +31,4 @@ IMAGE_SIZE = (224, 224)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173,https://final-year-project-x402.onrender.com").split(",") if x.strip()]
 MODEL_VERSION = os.getenv("MODEL_VERSION", "1.0.0")
+INFERENCE_RUNTIME = os.getenv("INFERENCE_RUNTIME", "legacy").strip().lower()

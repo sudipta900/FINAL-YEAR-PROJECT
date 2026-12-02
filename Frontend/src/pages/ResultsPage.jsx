@@ -64,7 +64,7 @@ export default function ResultsPage() {
               ) : (
                 <Download className="size-4" aria-hidden="true" />
               )}
-              Download PDF report
+              Download full PDF report
             </Button>
           </>
         }
@@ -90,6 +90,13 @@ export default function ResultsPage() {
         <ImageComparison entry={current} opacity={opacity} onOpacityChange={setOpacity} />
         <PredictionCard entry={current} />
       </div>
+
+      <section aria-labelledby="recommendation-heading" className="card mt-6 border-pink/30 bg-pink/5">
+        <h2 id="recommendation-heading" className="eyebrow">Recommendation</h2>
+        <p className="mt-3 max-w-4xl leading-relaxed text-plum">
+          {current.recommendation || 'Share this research result and the original scan with a qualified clinician. Do not use the model output alone to make diagnosis or treatment decisions.'}
+        </p>
+      </section>
 
       <section aria-labelledby="explanation-heading" className="card mt-6">
         <h2 id="explanation-heading" className="eyebrow">

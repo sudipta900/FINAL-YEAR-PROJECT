@@ -4,6 +4,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from config import DEFAULT_MODEL_ID, MODEL_ARTIFACTS, MODEL_CONFIG_PATH, MODEL_DIR, MODEL_PATH
+from memory_monitor import snapshot as memory_snapshot
 
 
 def _strip_empty_quantization_config(value):
@@ -55,7 +56,9 @@ def load_artifacts(model_id=DEFAULT_MODEL_ID):
     if not path.is_file():
         raise FileNotFoundError(f"Model artifact is missing: {path}")
     import tensorflow as tf
+    memory_snapshot("tensorflow_runtime_imported", model=model_id)
     model = _load_model_compatibly(path, tf.keras.models.load_model)
+    memory_snapshot("pneumonia_model_initialized", model=model_id)
     config = load_model_config() if model_id == DEFAULT_MODEL_ID else {}
     configured_classes = config.get("classes", {})
     classes = [configured_classes[str(i)] for i in range(len(configured_classes))] if configured_classes else ["NORMAL", "PNEUMONIA"]

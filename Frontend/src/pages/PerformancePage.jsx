@@ -1,10 +1,11 @@
 import PageHeader from '../components/ui/PageHeader.jsx'
 import useSWR from 'swr'
 import { getMetrics, getModelInfo } from '../api/client.js'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 export default function PerformancePage() {
-  const { data, error, isLoading } = useSWR('metrics', getMetrics, { shouldRetryOnError: false })
+  const [disease, setDisease] = useState('pneumonia')
+  const { data, error, isLoading } = useSWR(['metrics', disease], ([, selected]) => getMetrics(selected), { shouldRetryOnError: false })
   const { data: modelInfo } = useSWR('model-info', getModelInfo, { shouldRetryOnError: false })
   const metrics = data?.available ? data : null
   const cards = useMemo(() => metrics ? [
@@ -16,11 +17,16 @@ export default function PerformancePage() {
       <PageHeader
         eyebrow="Model performance"
         title="Model performance"
-        description="Evaluation results reported for the configured model. Validation metrics come from its model config; test metrics are shown when available."
+        description="Evaluation results from the saved model configuration. Benchmark results do not establish clinical performance."
       />
       <div className="flex flex-col gap-6">
+        <label className="card flex max-w-sm flex-col gap-2 text-sm text-muted" htmlFor="performance-disease">Model
+          <select id="performance-disease" className="rounded-lg border border-lavender-light bg-white px-3 py-2 text-plum" value={disease} onChange={(event) => setDisease(event.target.value)}>
+            <option value="pneumonia">Pneumonia</option><option value="mri">Brain MRI</option>
+          </select>
+        </label>
         {isLoading ? <div className="card">Loading evaluation results…</div> : !metrics ? <div role="status" className="card"><h2 className="text-lg font-medium">Evaluation metrics unavailable</h2><p className="mt-2 text-sm text-muted">{error ? 'Connect to the backend to view its evaluation.' : data?.message || 'Train and evaluate the model before metrics can be displayed. No sample metrics are shown.'}</p></div> : <>
-          <div className="card"><p className="text-sm text-muted">{modelInfo?.architecture || 'MobileNetV2'} · {metrics.test_images != null ? `${metrics.test_images} test images` : 'validation metrics from model config'}</p><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map(({label,value}) => <div key={label}><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl text-plum">{value}</p></div>)}</div></div>
+          <div className="card"><p className="text-sm text-muted">{disease === 'mri' ? 'VGG16-224' : modelInfo?.architecture || 'MobileNetV2'} · {metrics.test_images != null ? `${metrics.test_images} test images` : 'validation metrics from model config'}</p><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map(({label,value}) => <div key={label}><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl text-plum">{value}</p></div>)}</div></div>
           {metrics.confusion_matrix && <section className="card"><h2 className="text-lg font-medium">Confusion matrix · rows actual, columns predicted</h2><div className="mt-4 grid max-w-sm grid-cols-3 gap-2 text-center"> <span />{['NORMAL','PNEUMONIA'].map(x=><span key={x} className="text-xs">{x}</span>)}{metrics.confusion_matrix.map((row,i)=><FragmentRow key={i} row={row} label={['NORMAL','PNEUMONIA'][i]} />)}</div></section>}
           {metrics.training_history && <div className="grid gap-6 md:grid-cols-2"><HistoryChart history={metrics.training_history} name="accuracy" /><HistoryChart history={metrics.training_history} name="loss" /></div>}
         </>}

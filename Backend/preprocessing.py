@@ -7,17 +7,22 @@ from config import IMAGE_SIZE
 class InvalidImage(ValueError):
     pass
 
+class ImageTooLarge(ValueError):
+    pass
+
 def open_image(data: bytes) -> Image.Image:
     try:
         image = Image.open(BytesIO(data))
         if image.format not in {"JPEG", "PNG"}:
             raise InvalidImage("Only JPEG and PNG images are supported.")
+        if image.width > 4096 or image.height > 4096 or image.width * image.height > 16_000_000:
+            raise ImageTooLarge("Image dimensions exceed the 4096 px / 16 MP limit.")
         image.verify()
         image = Image.open(BytesIO(data))
         return ImageOps.exif_transpose(image).convert("RGB")
-    except InvalidImage:
+    except (InvalidImage, ImageTooLarge):
         raise
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise InvalidImage("The uploaded file is not a valid, readable JPEG or PNG image.") from exc
 
 def preprocess_image(image: Image.Image, config=None) -> np.ndarray:

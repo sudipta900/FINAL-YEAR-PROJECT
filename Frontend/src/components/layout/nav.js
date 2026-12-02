@@ -2,7 +2,7 @@ export const NAV = [
   {
     label: 'Solutions',
     items: [
-      { label: 'Analyze an image', to: '/analyze', desc: 'Upload an X-ray, CT or MRI for prediction' },
+      { label: 'Analyze an image', to: '/analyze', desc: 'Upload a chest X-ray or brain MRI for prediction' },
       { label: 'Results viewer', to: '/results', desc: 'Compare original and heatmap side by side' },
       { label: 'Analysis history', to: '/history', desc: 'Review and re-download past reports' },
     ],
@@ -10,7 +10,7 @@ export const NAV = [
   {
     label: 'Models',
     items: [
-      { label: 'MobileNetV2', to: '/performance', desc: 'Transfer-learned chest X-ray classifier' },
+      { label: 'Image models', to: '/performance', desc: 'Pneumonia and four-class brain MRI research models' },
       { label: 'Model performance', to: '/performance', desc: 'ROC curves, confusion matrices, metrics' },
     ],
   },
@@ -18,7 +18,7 @@ export const NAV = [
     label: 'Resources',
     items: [
       { label: 'How it works', to: '/#how-it-works', desc: 'From upload to explanation in three steps' },
-      { label: 'Explainability methods', to: '/#explainability', desc: 'Grad-CAM, Grad-CAM++, LIME, SHAP' },
+      { label: 'Explainability methods', to: '/#explainability', desc: 'Class-specific Grad-CAM overlays for both models' },
     ],
   },
   {

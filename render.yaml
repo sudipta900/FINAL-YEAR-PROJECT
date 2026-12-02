@@ -3,33 +3,40 @@ services:
     name: lumina-xai-api
     runtime: python
     rootDir: Backend
-    buildCommand: pip install -r requirements.txt && python download_model.py
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    plan: free
+    buildCommand: pip install -r requirements-production.txt && python download_model.py
+    startCommand: python -m uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: INFERENCE_RUNTIME
+        value: onnx
       - key: MODEL_VERSION
         value: 1.0.0
       - key: ALLOWED_ORIGINS
         value: https://final-year-project-x402.onrender.com,https://lumina-xai-frontend.onrender.com,http://localhost:3000,http://localhost:5173
-      - key: REQUIRE_ALL_MODELS
-        value: "true"
-      - key: MODEL_ARTIFACT_URL_MOBILENETV2_98
+      - key: PNEUMONIA_ONNX_URL
         sync: false
-      - key: MODEL_SHA256_MOBILENETV2_98
+      - key: PNEUMONIA_ONNX_SHA256
         sync: false
-      - key: MODEL_ARTIFACT_URL_MOBILENETV2_97
+      - key: PNEUMONIA_GRADCAM_URL
         sync: false
-      - key: MODEL_SHA256_MOBILENETV2_97
+      - key: PNEUMONIA_GRADCAM_SHA256
         sync: false
-      - key: MODEL_ARTIFACT_URL_DENSENET121
+      - key: MRI_ONNX_URL
         sync: false
-      - key: MODEL_SHA256_DENSENET121
-        sync: false
-      - key: MODEL_ARTIFACT_URL_EFFICIENTNETB0
-        sync: false
-      - key: MODEL_SHA256_EFFICIENTNETB0
+      - key: MRI_ONNX_SHA256
         sync: false
   - type: web
     name: lumina-xai-frontend
@@ -37,6 +44,9 @@ services:
     rootDir: Frontend
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
     staticPublishPath: ./dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://lumina-xai-api.onrender.com
     routes:
       - type: rewrite
         source: /*

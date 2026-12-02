@@ -4,8 +4,29 @@ import logging
 from io import BytesIO
 import numpy as np
 from PIL import Image
+from memory_monitor import snapshot as memory_snapshot
 
 logger = logging.getLogger(__name__)
+
+
+def render_cam(cam, original: Image.Image, opacity: float = 0.45) -> dict:
+    """Render a positive CAM tensor/array as heatmap and image overlay."""
+    if hasattr(cam, "detach"):
+        cam = cam.detach().float().cpu().numpy()
+    cam = np.asarray(cam, dtype=np.float32)
+    peak = float(np.nanmax(cam)) if cam.size else 0.0
+    if not np.isfinite(peak) or peak <= 1e-12:
+        return {"heatmap": None, "overlay": None}
+    cam = np.clip(cam / peak, 0, 1)
+    gray = Image.fromarray(np.uint8(cam * 255)).resize(original.size, Image.Resampling.BILINEAR)
+    x = np.asarray(gray, dtype=np.float32) / 255
+    colors = np.stack([np.clip(1.5*x, 0, 1), np.clip(1.5-np.abs(2*x-1)*1.5, 0, 1), np.clip(1.2-1.5*x, 0, 1)], axis=-1)
+    heat = Image.fromarray(np.uint8(colors * 255), "RGB")
+    overlay = Image.blend(original.convert("RGB"), heat, float(np.clip(opacity, 0, 1)))
+    def encode(image):
+        buff = BytesIO(); image.save(buff, format="JPEG", quality=88)
+        return base64.b64encode(buff.getvalue()).decode("ascii")
+    return {"heatmap": encode(heat), "overlay": encode(overlay)}
 
 def _find_last_conv(model):
     for layer in reversed(model.layers):
@@ -19,6 +40,7 @@ def _find_last_conv(model):
 
 def explain(model, input_tensor, original: Image.Image, opacity: float = 0.45) -> dict:
     import tensorflow as tf
+    memory_snapshot("pneumonia_gradcam_start")
     try:
         # Find the nested convolutional backbone and preserve any preprocessing
         # layers that appear before it in the full model.
@@ -60,3 +82,5 @@ def explain(model, input_tensor, original: Image.Image, opacity: float = 0.45) -
     except Exception:
         logger.exception("Grad-CAM generation failed")
         return {"heatmap": None, "overlay": None}
+    finally:
+        memory_snapshot("pneumonia_gradcam_complete")

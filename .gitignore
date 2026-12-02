@@ -8,9 +8,17 @@ Frontend/.env.*
 Backend/.env
 Backend/.venv/
 Backend/venv/
+Backend/.conversion-venv/
+Backend/.conversion-packages/
 Backend/__pycache__/
 Backend/models/*.keras
 Backend/models/*.h5
+Backend/models/mri/*.pth
+Backend/models/mri/*.onnx
+Backend/models/pneumonia/*.onnx
+Backend/models/pneumonia/*gradcam_config.json
+Backend/.onnx-compat/
+Backend/.onnx-convert-venv/
 ML/.venv/
 ML/__pycache__/
 ML/results/*.png

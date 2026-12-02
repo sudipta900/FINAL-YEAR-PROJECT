@@ -1,0 +1,54 @@
+{
+    "model_name": "MRI_VGG16_Final",
+    "architecture": "VGG16HighResolution",
+    "image_size": 224,
+    "input_channels": 3,
+    "num_classes": 4,
+    "class_names": [
+        "glioma",
+        "meningioma",
+        "notumor",
+        "pituitary"
+    ],
+    "normalization_mean": [
+        0.485,
+        0.456,
+        0.406
+    ],
+    "normalization_std": [
+        0.229,
+        0.224,
+        0.225
+    ],
+    "resize_method": "aspect_ratio_padding",
+    "interpolation": "bilinear",
+    "padding_color": [
+        0,
+        0,
+        0
+    ],
+    "classification_head": {
+        "pooling": "adaptive_average",
+        "hidden_features": 256,
+        "dropout": 0.4
+    },
+    "use_tta": false,
+    "best_epoch": 11,
+    "training_accuracy": 0.9978,
+    "validation_accuracy": 0.9852,
+    "benchmark_accuracy": 0.9325,
+    "precision_macro": 0.9369215760433209,
+    "recall_macro": 0.9325,
+    "f1_macro": 0.9323436444985228,
+    "roc_auc_macro": 0.9865265625,
+    "testing_images": 1600,
+    "missed_tumours": 66,
+    "false_tumour_alerts": 3,
+    "gradcam_enabled": true,
+    "external_generalization_verified": false,
+    "patient_independence_verified": false,
+    "clinical_validation": false,
+    "review_required": true,
+    "disclaimer": "Academic research prototype. Not intended for medical diagnosis.",
+    "model_sha256": "d6ec5031b84ec1ef9c584990153ab522033d208353e956347ef2f0ce600a4fed"
+}

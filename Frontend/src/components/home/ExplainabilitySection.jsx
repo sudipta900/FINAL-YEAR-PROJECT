@@ -24,7 +24,7 @@ export default function ExplainabilitySection() {
           </h2>
           <div className="mt-8 border-l-2 border-pink pl-5">
             <p className="text-lg font-medium text-plum">Grad-CAM</p>
-            <p className="mt-2 text-pretty leading-relaxed text-muted">Grad-CAM uses gradients from the model’s final convolutional features to visualize regions that influenced its chest X-ray classification. The highlight is model attention, not a confirmed disease location or medical diagnosis.</p>
+            <p className="mt-2 text-pretty leading-relaxed text-muted">Grad-CAM uses gradients from each model’s final convolutional features to visualize regions that influenced its classification. Highlights show model activation, not confirmed disease locations or segmentation.</p>
           </div>
         </div>
       </div>
