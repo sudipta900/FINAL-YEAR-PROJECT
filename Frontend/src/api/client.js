@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { toDataUrl } from '../lib/image.js'
 
-export const API_URL = import.meta.env.VITE_API_BASE_URL || 'https://lumina-xai-api.onrender.com';
+export const API_URL = import.meta.env.VITE_API_BASE_URL || 'https://final-year-project2-ozo8.onrender.com';
 export const isDemoMode = false
 const http = axios.create({ baseURL: API_URL, timeout: 120000 })
 const norm = (n) => { const value = Number(n) || 0; return value > 1 ? value / 100 : value }
@@ -39,7 +39,8 @@ export async function getModelInfo() {
   const { data } = await http.get('/api/model-info', { timeout: 10000 }); return data
 }
 export async function getHealth() {
-  const { data } = await http.get('/health', { timeout: 8000 }); return data
+  // Render's free instance sleeps while idle; allow the cold-start to finish.
+  const { data } = await http.get('/health', { timeout: 90000 }); return data
 }
 export async function getHistory() { return [] }
 export async function getReport() { throw new Error('Report export is unavailable for this backend.') }

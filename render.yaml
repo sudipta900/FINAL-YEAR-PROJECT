@@ -46,7 +46,7 @@ services:
     staticPublishPath: ./dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://lumina-xai-api.onrender.com
+        value: https://final-year-project2-ozo8.onrender.com
     routes:
       - type: rewrite
         source: /*

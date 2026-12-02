@@ -4,7 +4,9 @@ import { getHealth, isDemoMode } from '../../api/client.js'
 export default function ApiStatus() {
   const { data, error, isLoading } = useSWR(isDemoMode ? null : 'health', getHealth, {
     refreshInterval: 30000,
-    shouldRetryOnError: false,
+    shouldRetryOnError: true,
+    errorRetryCount: 2,
+    errorRetryInterval: 5000,
   })
 
   let tone = 'bg-lavender'
