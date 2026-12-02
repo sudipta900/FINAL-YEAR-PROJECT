@@ -46,7 +46,7 @@ PNEUMONIA_GRADCAM_SHA256=B954CFA1451EB88BF368BAEA488FEE3D11E942BE586BCD458156C5B
 MRI_ONNX_SHA256=C35049F4ABB22C09FD39472186406A580AB3921A6C4FB3A9AAC2CAFAA7006DBA
 ```
 
-`render.yaml` preserves the current service names and free plan. It installs the production-only requirements, fetches and verifies the ONNX artifacts at build time, and runs one Uvicorn worker. Push only after the artifacts have been hosted and these environment values are set in Render. Then inspect Render build logs, `/health`, inference for both diseases, and service memory metrics. Free-instance filesystem changes may be discarded on rebuild, so artifacts are fetched again on each build.
+`render.yaml` preserves the current service names and free plan. It installs the production-only requirements with the same Python interpreter used to start the service, fetches and verifies the ONNX artifacts at build time, and runs one Uvicorn worker. Push only after the artifacts have been hosted and these environment values are set in Render. Then inspect Render build logs, `/health`, inference for both diseases, and service memory metrics. Free-instance filesystem changes may be discarded on rebuild, so artifacts are fetched again on each build.
 
 ## Local run
 

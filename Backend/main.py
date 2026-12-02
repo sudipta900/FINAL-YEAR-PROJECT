@@ -48,6 +48,12 @@ async def lifespan(app: FastAPI):
         logger.info("Model startup complete; loaded=%s", app.state.model is not None)
     except Exception:
         logger.exception("Model could not be loaded")
+        # In production ONNX mode, serving with model_loaded=false makes the
+        # platform mark a broken deployment healthy and every prediction then
+        # fails later. Fail the startup so the dependency/artifact error is
+        # visible in Render's deploy logs instead.
+        if INFERENCE_RUNTIME == "onnx":
+            raise
         from predict import load_model_config
         app.state.models = {}
         app.state.model, app.state.classes, app.state.metadata = None, ["NORMAL", "PNEUMONIA"], load_model_config()
