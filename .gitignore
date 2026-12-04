@@ -17,6 +17,13 @@ Backend/models/mri/*.pth
 Backend/models/mri/*.onnx
 Backend/models/pneumonia/*.onnx
 Backend/models/pneumonia/*gradcam_config.json
+Backend/models/medical_image_validator/
+ML/medical_image_validator/dataset/
+ML/medical_image_validator/curated_sources/
+ML/medical_image_validator/*.keras
+ML/medical_image_validator/*.onnx
+ML/medical_image_validator/calibration.json
+ML/medical_image_validator/evaluation.json
 Backend/.onnx-compat/
 Backend/.onnx-convert-venv/
 ML/.venv/

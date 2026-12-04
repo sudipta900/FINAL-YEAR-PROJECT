@@ -4,7 +4,9 @@ from pydantic import BaseModel
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
+    model_available: bool = False
     model_version: str
+    validation_available: bool = False
     process_rss_bytes: int | None = None
     cgroup_memory_bytes: int | None = None
 

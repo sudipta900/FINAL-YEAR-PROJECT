@@ -53,3 +53,13 @@ export function getErrorMessage(error) {
   }
   return error?.message || 'Something went wrong.'
 }
+
+export function getApiError(error) {
+  if (axios.isAxiosError(error)) {
+    const body = error.response?.data?.detail ?? error.response?.data
+    if (body && typeof body === 'object') return { code: body.code || 'API_ERROR', message: body.message || 'The request could not be completed.', suggestedTest: body.suggested_test || null }
+    if (!error.response) return { code: 'API_UNREACHABLE', message: getErrorMessage(error) }
+    return { code: error.response.status === 503 ? 'SERVICE_UNAVAILABLE' : 'INVALID_FILE', message: typeof body === 'string' ? body : getErrorMessage(error) }
+  }
+  return { code: 'API_ERROR', message: error?.message || 'Something went wrong.' }
+}

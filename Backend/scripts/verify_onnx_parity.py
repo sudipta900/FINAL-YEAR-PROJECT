@@ -89,11 +89,10 @@ def verify_mri(root, onnx_path):
 
 def verify_pneumonia(image_paths_to_check, onnx_path):
     import numpy as np
-    from PIL import Image
+    from PIL import Image, ImageOps
     import config
     import tensorflow as tf
     from predict import load_artifacts
-    from preprocessing import preprocess_image
 
     model, classes, metadata = load_artifacts("mobilenetv2_98")
     nested = model.layers[2]
@@ -111,15 +110,23 @@ def verify_pneumonia(image_paths_to_check, onnx_path):
     threshold = float(gradcam_config["classification_threshold"])
     results, probability_diffs, cam_diffs = [], [], []
 
+    preprocessing = gradcam_config.get("onnx_input_preprocessing", {})
+    scale = float(preprocessing.get("scale", 0))
+    offset = float(preprocessing.get("offset", 0))
+    if preprocessing.get("method") != "mobilenet_v2_preprocess_input" or not np.isclose(scale, 1 / 127.5) or not np.isclose(offset, -1):
+        raise ValueError("Pneumonia ONNX preprocessing metadata is missing or invalid.")
+
     for path in image_paths_to_check:
         with Image.open(path) as raw:
-            image = raw.convert("RGB")
-            tensor = preprocess_image(image, metadata)
+            image = ImageOps.exif_transpose(raw).convert("RGB")
+            image = image.resize((224, 224), Image.Resampling.BILINEAR)
+            tensor = np.expand_dims(np.asarray(image, dtype=np.float32), 0)
+        onnx_tensor = tensor * scale + offset
         ort_start = time.perf_counter()
         names = [output.name for output in session.get_outputs()]
         activation_name = next(name for name in names if "last_conv_activation" in name.lower())
         probability_name = next(name for name in names if "probability" in name.lower())
-        ort_activation, ort_probability = session.run([activation_name, probability_name], {"image": tensor})
+        ort_activation, ort_probability = session.run([activation_name, probability_name], {"image": onnx_tensor})
         ort_ms = (time.perf_counter() - ort_start) * 1000
 
         with tf.GradientTape() as tape:

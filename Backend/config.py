@@ -15,6 +15,7 @@ def _configured_path(name, default):
 
 
 MODEL_DIR = _configured_path("MODEL_DIR", BASE_DIR / "models" / "pneumonia")
+VALIDATOR_DIR = _configured_path("VALIDATOR_DIR", BASE_DIR / "medical_validator")
 MODEL_CONFIG_PATH = _configured_path("MODEL_CONFIG_PATH", MODEL_DIR / "Pneumonia_Model_Config.json")
 DEFAULT_MODEL_ID = "mobilenetv2_98"
 MODEL_ARTIFACTS = {
@@ -29,6 +30,10 @@ METRICS_PATH = BASE_DIR / "models" / "metrics.json"
 METADATA_PATH = BASE_DIR / "models" / "model_metadata.json"
 IMAGE_SIZE = (224, 224)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MIN_IMAGE_WIDTH = int(os.getenv("MIN_IMAGE_WIDTH", "128"))
+MIN_IMAGE_HEIGHT = int(os.getenv("MIN_IMAGE_HEIGHT", "128"))
+if not 1 <= MIN_IMAGE_WIDTH <= 4096 or not 1 <= MIN_IMAGE_HEIGHT <= 4096:
+    raise ValueError("MIN_IMAGE_WIDTH and MIN_IMAGE_HEIGHT must be between 1 and 4096.")
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173,https://final-year-project-x402.onrender.com").split(",") if x.strip()]
 MODEL_VERSION = os.getenv("MODEL_VERSION", "1.0.0")
 INFERENCE_RUNTIME = os.getenv("INFERENCE_RUNTIME", "legacy").strip().lower()

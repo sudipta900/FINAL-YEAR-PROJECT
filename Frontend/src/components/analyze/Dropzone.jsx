@@ -1,24 +1,43 @@
 import { useRef, useState } from 'react'
 import { FileImage, UploadCloud, X } from 'lucide-react'
-import { ACCEPTED_TYPES, MAX_FILE_SIZE } from '../../lib/constants.js'
+import { ACCEPTED_TYPES, MAX_FILE_SIZE, MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from '../../lib/constants.js'
 import { formatBytes, isDicom } from '../../lib/image.js'
 import HeatmapImage from '../ui/HeatmapImage.jsx'
 
 const ACCEPT = Object.entries(ACCEPTED_TYPES)
   .flatMap(([mime, exts]) => [mime, ...exts])
   .join(',')
-const EXTENSIONS = Object.values(ACCEPTED_TYPES).flat()
 
-export function validateFile(file) {
-  const ext = `.${file.name.split('.').pop()?.toLowerCase()}`
-  if (!EXTENSIONS.includes(ext) || !['image/png', 'image/jpeg'].includes(file.type)) {
-    return 'Unsupported file type. Please upload a PNG or JPEG chest X-ray.'
-  }
+export async function validateFile(file, scanType = 'pneumonia') {
   if (file.size > MAX_FILE_SIZE) return `File is too large. Maximum size is ${formatBytes(MAX_FILE_SIZE)}.`
-  return null
+  try {
+    const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+    const isPng = bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, i) => bytes[i] === value)
+    const isJpeg = bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+    const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+    const actualType = isPng ? 'image/png' : isJpeg ? 'image/jpeg' : isWebp ? 'image/webp' : null
+    if (!actualType) throw new Error('unsupported')
+    if (isWebp) {
+      const bytesAll = new Uint8Array(await file.arrayBuffer())
+      let offset = 12
+      while (offset + 8 <= bytesAll.length) {
+        const chunk = String.fromCharCode(...bytesAll.slice(offset, offset + 4))
+        const size = bytesAll[offset + 4] | (bytesAll[offset + 5] << 8) | (bytesAll[offset + 6] << 16) | (bytesAll[offset + 7] << 24)
+        if (chunk === 'ANIM' || chunk === 'ANMF' || (chunk === 'VP8X' && (bytesAll[offset + 8] & 2))) throw new Error('animated')
+        offset += 8 + size + (size % 2)
+      }
+    }
+    const bitmap = await createImageBitmap(file)
+    const dimensionsValid = bitmap.width >= MIN_IMAGE_WIDTH && bitmap.height >= MIN_IMAGE_HEIGHT
+    bitmap.close()
+    if (!dimensionsValid) return `Image dimensions must be at least ${MIN_IMAGE_WIDTH} × ${MIN_IMAGE_HEIGHT} pixels.`
+    return null
+  } catch {
+    return `Invalid or unsupported image. Upload a static JPG, JPEG, PNG or WebP ${scanType === 'mri' ? 'brain MRI scan' : 'chest X-ray image'}.`
+  }
 }
 
-export default function Dropzone({ file, previewUrl, onSelect, onClear, error, disabled }) {
+export default function Dropzone({ file, previewUrl, onSelect, onClear, error, disabled, scanType = 'pneumonia' }) {
   const inputRef = useRef(null)
   const [dragging, setDragging] = useState(false)
 
@@ -88,7 +107,8 @@ export default function Dropzone({ file, previewUrl, onSelect, onClear, error, d
             or <span className="font-medium text-maroon underline underline-offset-4">browse files</span>
           </span>
         </span>
-        <span className="text-xs text-muted">PNG or JPEG · up to {formatBytes(MAX_FILE_SIZE)}</span>
+        <span className="text-xs text-muted">JPG, JPEG, PNG or WebP · up to {formatBytes(MAX_FILE_SIZE)}</span>
+        <span className="text-xs text-muted">{scanType === 'mri' ? 'Upload a supported brain MRI scan in JPG, JPEG, PNG or WebP format.' : 'Upload a supported chest X-ray image in JPG, JPEG, PNG or WebP format.'}</span>
         <input
           ref={inputRef}
           id="file-upload"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSWRConfig } from 'swr'
 import { Loader2, Sparkles } from 'lucide-react'
@@ -10,7 +10,7 @@ import Dropzone, { validateFile } from '../components/analyze/Dropzone.jsx'
 import ApiStatus from '../components/analyze/ApiStatus.jsx'
 import AnalysisSkeleton from '../components/analyze/AnalysisSkeleton.jsx'
 import { MODELS, SCAN_TYPES, XAI_METHODS } from '../lib/constants.js'
-import { getErrorMessage, predict } from '../api/client.js'
+import { getApiError, predict } from '../api/client.js'
 import { useAnalysis } from '../context/AnalysisContext.jsx'
 
 export default function AnalyzePage() {
@@ -22,6 +22,8 @@ export default function AnalyzePage() {
   const [method, setMethod] = useState(XAI_METHODS[0].value)
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState(null)
+  const requestId = useRef(0)
+  const selectionId = useRef(0)
   const { setCurrent } = useAnalysis()
   const { mutate } = useSWRConfig()
   const navigate = useNavigate()
@@ -36,10 +38,20 @@ export default function AnalyzePage() {
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  const selectFile = (f) => {
-    const err = validateFile(f)
+  const selectFile = async (f) => {
+    const currentSelection = ++selectionId.current
+    requestId.current += 1
+    setFile(null)
+    setCurrent(null)
+    setFileError(null)
+    setError(null)
+    setStatus('idle')
+    const err = await validateFile(f, scanType)
+    if (currentSelection !== selectionId.current) return
     setFileError(err)
     setError(null)
+    setStatus('idle')
+    setCurrent(null)
     setFile(err ? null : f)
   }
 
@@ -56,13 +68,16 @@ export default function AnalyzePage() {
     }
     setStatus('loading')
     setError(null)
+    const activeRequest = ++requestId.current
     try {
       const result = await predict({ file, model, method, diseaseType: scanType, includeGradcam: true })
+      if (activeRequest !== requestId.current) return
       setCurrent(result)
       mutate('history')
       navigate('/results')
     } catch (err) {
-      setError(getErrorMessage(err))
+      if (activeRequest !== requestId.current) return
+      setError(getApiError(err))
       setStatus('error')
     }
   }
@@ -88,8 +103,9 @@ export default function AnalyzePage() {
               file={file}
               previewUrl={previewUrl}
               onSelect={selectFile}
-              onClear={() => setFile(null)}
+              onClear={() => { requestId.current += 1; selectionId.current += 1; setFile(null); setCurrent(null); setFileError(null); setError(null); setStatus('idle') }}
               error={fileError}
+              scanType={scanType}
               disabled={loading}
             />
           )}
@@ -113,11 +129,14 @@ export default function AnalyzePage() {
               label="Test type"
               value={scanType}
               onChange={(value) => {
+                requestId.current += 1
+                selectionId.current += 1
                 setScanType(value)
                 setFile(null)
                 setFileError(null)
                 setError(null)
                 setStatus('idle')
+                setCurrent(null)
               }}
               options={SCAN_TYPES}
               disabled={loading}
@@ -146,7 +165,19 @@ export default function AnalyzePage() {
               )}
             </Button>
           </div>
-          {status === 'error' && <ErrorState title="Analysis failed" message={error} onRetry={run} />}
+          {status === 'error' && (
+            <ErrorState
+              title={error?.code === 'UNSUPPORTED_IMAGE' ? 'Image not analyzable' : error?.code === 'MODALITY_MISMATCH' ? 'Incorrect image type' : error?.code === 'UNCERTAIN_MODALITY' ? 'Image could not be verified' : error?.code === 'SERVICE_UNAVAILABLE' || error?.code === 'VALIDATION_SERVICE_UNAVAILABLE' ? 'Validation service unavailable' : error?.code === 'INVALID_FILE' ? 'Invalid image file' : 'Analysis failed'}
+              message={error?.message}
+              actionLabel="Upload another image"
+              onRetry={() => { requestId.current += 1; selectionId.current += 1; setFile(null); setFileError(null); setCurrent(null); setStatus('idle'); setError(null) }}
+            />
+          )}
+          {status === 'error' && error?.suggestedTest && (
+            <Button size="sm" variant="outline" onClick={() => { setScanType(error.suggestedTest); setFile(null); setFileError(null); setError(null); setStatus('idle'); setCurrent(null); requestId.current += 1; selectionId.current += 1 }}>
+              Switch to {error.suggestedTest === 'mri' ? 'MRI' : 'Pneumonia test'}
+            </Button>
+          )}
         </aside>
       </div>
     </div>

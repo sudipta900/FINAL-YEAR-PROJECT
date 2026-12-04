@@ -18,9 +18,8 @@ export default function ApiStatus() {
       tone = 'bg-pink'
       text = 'API unreachable'
     } else {
-      tone = 'bg-emerald-500'
-      tone = data?.model_loaded ? 'bg-emerald-500' : 'bg-amber-400'
-      text = data?.model_loaded ? 'API online · model ready' : 'API online · model unavailable'
+      tone = data?.model_available && data?.validation_available ? 'bg-emerald-500' : 'bg-amber-400'
+      text = !data?.model_available ? 'API online · model unavailable' : !data?.validation_available ? 'API online · validation unavailable' : 'API online · validation ready'
     }
   }
 

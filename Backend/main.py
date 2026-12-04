@@ -15,12 +15,18 @@ from predict import load_artifacts, predict_probability
 from preprocessing import ImageTooLarge, InvalidImage, open_image, preprocess_image
 from schemas import HealthResponse, ModelInfo, PredictionResponse
 from memory_monitor import snapshot as memory_snapshot
+from medical_validator import ValidatorUnavailable, is_available as validator_is_available, validate_modality
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("lumina")
 _MODEL_SWITCH_LOCK = threading.RLock()
-_INFERENCE_SLOT = threading.BoundedSemaphore(1)
+_INFERENCE_QUEUE = threading.Condition()
+_INFERENCE_ACTIVE = False
+_INFERENCE_WAITING = 0
+_MAX_QUEUED_INFERENCES = 3
+_INFERENCE_QUEUE_TIMEOUT_SECONDS = 120
 DISCLAIMER = "This application is an academic research prototype. Its predictions are not medical diagnoses and must not replace professional medical advice."
+NOT_ANALYZABLE_MESSAGE = "Image not analyzable. Please upload a supported medical image matching your selected test."
 RECOMMENDATION = "Share this research result and the original scan with a qualified clinician. Do not use the model output alone to make diagnosis or treatment decisions."
 
 @asynccontextmanager
@@ -31,11 +37,11 @@ async def lifespan(app: FastAPI):
             from onnx_runtime import load_sessions
             app.state.onnx_sessions = load_sessions()
             app.state.models = {}
-            app.state.model = app.state.onnx_sessions
+            app.state.model = None
             app.state.classes = ["NORMAL", "PNEUMONIA"]
             app.state.metadata = app.state.onnx_sessions["pneumonia_meta"]
             app.state.current_model_id = DEFAULT_MODEL_ID
-            memory_snapshot("onnx_models_ready", models="pneumonia,mri")
+            memory_snapshot("onnx_metadata_ready", selected_model_sessions="lazy")
             yield
             return
         if INFERENCE_RUNTIME != "legacy":
@@ -84,19 +90,29 @@ def health():
             break
         except (OSError, ValueError):
             continue
-    return HealthResponse(status="ok", model_loaded=app.state.model is not None, model_version=MODEL_VERSION,
+    validation_available = validator_is_available()
+    if INFERENCE_RUNTIME == "onnx":
+        from onnx_runtime import has_loaded_model
+        disease_model_loaded = has_loaded_model()
+        model_available = ((MODEL_DIR / "pneumonia_inference.onnx").is_file()
+                           and (MODEL_DIR.parent / "mri" / "mri_inference.onnx").is_file())
+    else:
+        disease_model_loaded = app.state.model is not None
+        model_available = disease_model_loaded
+    return HealthResponse(status="ok", model_loaded=disease_model_loaded, model_available=model_available, validation_available=validation_available, model_version=MODEL_VERSION,
                           process_rss_bytes=rss, cgroup_memory_bytes=cgroup)
 
 @app.get("/api/model-info", response_model=ModelInfo, tags=["model"])
 def model_info():
     metadata = app.state.metadata or {}
-    return ModelInfo(available=app.state.model is not None, architecture=metadata.get("model_name", metadata.get("architecture", "MobileNetV2")), input_size=metadata.get("input_shape", metadata.get("input_size", [224,224,3])), classes=app.state.classes, version=MODEL_VERSION, metadata=metadata)
+    available = app.state.model is not None or (INFERENCE_RUNTIME == "onnx" and (MODEL_DIR / "pneumonia_inference.onnx").is_file())
+    return ModelInfo(available=available, architecture=metadata.get("model_name", metadata.get("architecture", "MobileNetV2")), input_size=metadata.get("input_shape", metadata.get("input_size", [224,224,3])), classes=app.state.classes, version=MODEL_VERSION, metadata=metadata)
 
 @app.get("/models", tags=["model"])
 @app.get("/api/models", tags=["model"])
 def models():
     if INFERENCE_RUNTIME == "onnx":
-        return {"models": [{"id": DEFAULT_MODEL_ID, **MODEL_ARTIFACTS[DEFAULT_MODEL_ID], "available": bool(getattr(app.state, "model", None))}]}
+        return {"models": [{"id": DEFAULT_MODEL_ID, **MODEL_ARTIFACTS[DEFAULT_MODEL_ID], "available": (MODEL_DIR / "pneumonia_inference.onnx").is_file()}]}
     return {"models": [{"id": model_id, **artifact, "available": (MODEL_DIR / artifact["file"]).is_file()} for model_id, artifact in MODEL_ARTIFACTS.items()]}
 
 @app.get("/metrics", tags=["model"])
@@ -142,8 +158,6 @@ def classes_endpoint():
     return {"pneumonia": list(pneumonia.values()), "mri": mri}
 
 async def read_upload(file: UploadFile):
-    if file.content_type not in {"image/jpeg", "image/png"}:
-        raise HTTPException(415, "Only JPEG and PNG images are supported.")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES: raise HTTPException(413, "Image exceeds the 10 MB upload limit.")
     try:
@@ -154,17 +168,56 @@ async def read_upload(file: UploadFile):
     except ImageTooLarge as exc: raise HTTPException(413, str(exc)) from exc
     except InvalidImage as exc: raise HTTPException(400, str(exc)) from exc
 
+def require_validated_modality(image, disease_type):
+    aliases = {"mri": "mri", "brain_mri": "mri", "pneumonia": "pneumonia", "chest_xray": "pneumonia"}
+    selected = aliases.get(str(disease_type).strip().lower())
+    if selected is None:
+        raise HTTPException(422, {"status": "not_analyzable", "code": "INVALID_TEST_TYPE", "message": "Select MRI or Pneumonia test."})
+    try:
+        result = validate_modality(image)
+    except ValidatorUnavailable as exc:
+        logger.error("Medical image validator unavailable: %s", exc)
+        raise HTTPException(503, {"status": "unavailable", "code": "VALIDATION_SERVICE_UNAVAILABLE", "message": "Medical image validation is currently unavailable."}) from exc
+    detected = result["detected_modality"]
+    if detected == "unsupported_image":
+        raise HTTPException(422, {"status": "not_analyzable", "code": "UNSUPPORTED_IMAGE", "message": NOT_ANALYZABLE_MESSAGE})
+    if not result["accepted"]:
+        raise HTTPException(422, {"status": "not_analyzable", "code": "UNCERTAIN_MODALITY", "message": NOT_ANALYZABLE_MESSAGE})
+    expected = "brain_mri" if selected == "mri" else "chest_xray"
+    if detected != expected:
+        suggested = "mri" if detected == "brain_mri" else "pneumonia"
+        label = "brain MRI" if detected == "brain_mri" else "chest X-ray"
+        raise HTTPException(422, {"status": "not_analyzable", "code": "MODALITY_MISMATCH", "selected_test": selected, "detected_modality": detected, "suggested_test": suggested, "message": NOT_ANALYZABLE_MESSAGE})
+
 def run_inference(image, opacity=0.45, model_id=DEFAULT_MODEL_ID, disease_type="pneumonia", include_gradcam=True):
-    if not _INFERENCE_SLOT.acquire(blocking=False):
-        memory_snapshot("inference_rejected_busy", disease_type=disease_type)
-        raise HTTPException(503, "The inference service is busy. Please retry shortly.", headers={"Retry-After": "2"})
+    global _INFERENCE_ACTIVE, _INFERENCE_WAITING
+    with _INFERENCE_QUEUE:
+        queued = _INFERENCE_ACTIVE
+        if queued:
+            if _INFERENCE_WAITING >= _MAX_QUEUED_INFERENCES:
+                memory_snapshot("inference_rejected_queue_full", disease_type=disease_type)
+                raise HTTPException(503, "The analysis queue is full. Please retry in a moment.", headers={"Retry-After": "5"})
+            _INFERENCE_WAITING += 1
+            deadline = time.monotonic() + _INFERENCE_QUEUE_TIMEOUT_SECONDS
+            try:
+                while _INFERENCE_ACTIVE:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        memory_snapshot("inference_rejected_queue_timeout", disease_type=disease_type)
+                        raise HTTPException(503, "Your analysis waited too long. Please retry.", headers={"Retry-After": "5"})
+                    _INFERENCE_QUEUE.wait(remaining)
+            finally:
+                _INFERENCE_WAITING -= 1
+        _INFERENCE_ACTIVE = True
     try:
         memory_snapshot("inference_start", disease_type=disease_type, gradcam=include_gradcam)
         result = _run_inference(image, opacity, model_id, disease_type, include_gradcam)
         memory_snapshot("inference_complete", disease_type=disease_type, gradcam=include_gradcam)
         return result
     finally:
-        _INFERENCE_SLOT.release()
+        with _INFERENCE_QUEUE:
+            _INFERENCE_ACTIVE = False
+            _INFERENCE_QUEUE.notify(1)
 
 def _run_inference(image, opacity, model_id, disease_type, include_gradcam):
     if INFERENCE_RUNTIME == "onnx":
@@ -243,6 +296,7 @@ def _predict_with_model(model, classes, metadata, image, opacity, include_gradca
 @app.post("/api/predict", response_model=PredictionResponse, tags=["prediction"])
 async def predict(file: UploadFile = File(...), opacity: float = Form(0.45, ge=0, le=1), model: str = Form(DEFAULT_MODEL_ID), disease_type: str = Form("pneumonia"), include_gradcam: bool = Form(True)):
     image = await read_upload(file)
+    await run_in_threadpool(require_validated_modality, image, disease_type)
     try: return await run_in_threadpool(run_inference, image, opacity, model, disease_type.lower(), include_gradcam)
     except HTTPException: raise
     except Exception as exc:
@@ -250,9 +304,10 @@ async def predict(file: UploadFile = File(...), opacity: float = Form(0.45, ge=0
         raise HTTPException(500, "Image inference failed.") from exc
 
 @app.post("/api/explain", tags=["prediction"])
-async def explain_image(file: UploadFile = File(...), opacity: float = Form(0.45, ge=0, le=1), model: str = Form(DEFAULT_MODEL_ID)):
+async def explain_image(file: UploadFile = File(...), opacity: float = Form(0.45, ge=0, le=1), model: str = Form(DEFAULT_MODEL_ID), disease_type: str = Form("pneumonia")):
     image = await read_upload(file)
-    result = await run_in_threadpool(run_inference, image, opacity, model, "pneumonia", True)
+    await run_in_threadpool(require_validated_modality, image, disease_type)
+    result = await run_in_threadpool(run_inference, image, opacity, model, disease_type.lower(), True)
     return {"status": result.status, "disease_type": result.disease_type, "prediction": result.prediction,
             "heatmap": result.heatmap, "overlay": result.overlay, "gradcam_available": result.gradcam_available,
             "explanation_method": result.explanation_method, "explanation": result.explanation}

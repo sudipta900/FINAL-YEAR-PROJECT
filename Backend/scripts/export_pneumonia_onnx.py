@@ -91,7 +91,15 @@ def main():
         "batch_norm_offset": bn_offset.astype("float32").tolist(),
         "post_activation_max": float(post_activation.max_value),
         "gradcam_method": "True Grad-CAM at final Conv2D output, with analytic BatchNorm/ReLU6 and GAP/sigmoid classifier gradients",
-        "preprocessing": "Embedded in exported ONNX model; upload tensor remains float32 in [0,255].",
+        "onnx_input_preprocessing": {
+            "method": "mobilenet_v2_preprocess_input",
+            "resize_interpolation": "bilinear",
+            "input_pixel_range": [0, 255],
+            "output_pixel_range": [-1, 1],
+            "scale": 1.0 / 127.5,
+            "offset": -1.0,
+        },
+        "preprocessing": "Backend resizes RGB pixels with Pillow bilinear and applies the MobileNetV2 transform (x / 127.5 - 1) before NHWC float32 ONNX inference.",
     }
     config_path = args.output.with_name("pneumonia_gradcam_config.json")
     config_path.write_text(json.dumps(gradcam_config, indent=2), encoding="utf-8")

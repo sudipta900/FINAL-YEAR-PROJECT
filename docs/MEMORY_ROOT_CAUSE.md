@@ -13,7 +13,7 @@ Observed in the repository:
 - Uvicorn had no explicit worker count in the Blueprint. The new command pins it to one worker and does not use reload mode.
 - Downloads were streamed and SHA-256 checked. No evidence showed full checkpoint downloads buffered in RAM.
 - The configured production requirements included TensorFlow CPU but no PyTorch/CUDA, matplotlib, or notebook dependencies.
-- Grad-CAM was run on every existing prediction request; the new API makes it optional and limits inference to one active request, rejecting additional requests with HTTP 503.
+- Grad-CAM was run on every existing prediction request; the API supports optional Grad-CAM and serializes model execution to protect memory. Requests wait in a bounded queue (up to three waiting); overflow or a 120-second queue timeout returns HTTP 503.
 
 ## Likely contributors (not proven)
 

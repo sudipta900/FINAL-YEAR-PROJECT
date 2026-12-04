@@ -1,8 +1,8 @@
 """Shared inference image validation and MobileNetV2 preprocessing."""
 from io import BytesIO
 import numpy as np
-from PIL import Image, ImageOps, UnidentifiedImageError
-from config import IMAGE_SIZE
+from PIL import Image, ImageOps, UnidentifiedImageError, ImageStat
+from config import IMAGE_SIZE, MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH
 
 class InvalidImage(ValueError):
     pass
@@ -13,17 +13,26 @@ class ImageTooLarge(ValueError):
 def open_image(data: bytes) -> Image.Image:
     try:
         image = Image.open(BytesIO(data))
-        if image.format not in {"JPEG", "PNG"}:
-            raise InvalidImage("Only JPEG and PNG images are supported.")
+        if image.format not in {"JPEG", "PNG", "WEBP"}:
+            raise InvalidImage("Only JPEG, PNG and WebP images are supported.")
         if image.width > 4096 or image.height > 4096 or image.width * image.height > 16_000_000:
             raise ImageTooLarge("Image dimensions exceed the 4096 px / 16 MP limit.")
         image.verify()
         image = Image.open(BytesIO(data))
-        return ImageOps.exif_transpose(image).convert("RGB")
+        if image.format not in {"JPEG", "PNG", "WEBP"}:
+            raise InvalidImage("Only JPEG, PNG and WebP images are supported.")
+        if image.format == "WEBP" and (getattr(image, "is_animated", False) or getattr(image, "n_frames", 1) != 1):
+            raise InvalidImage("Animated WebP images are not supported.")
+        decoded = ImageOps.exif_transpose(image).convert("RGB")
+        if decoded.width < MIN_IMAGE_WIDTH or decoded.height < MIN_IMAGE_HEIGHT:
+            raise InvalidImage(f"Image dimensions must be at least {MIN_IMAGE_WIDTH} × {MIN_IMAGE_HEIGHT} pixels.")
+        if max(ImageStat.Stat(decoded.convert("L")).stddev) < 2.0:
+            raise InvalidImage("The uploaded image is blank or nearly uniform.")
+        return decoded
     except (InvalidImage, ImageTooLarge):
         raise
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
-        raise InvalidImage("The uploaded file is not a valid, readable JPEG or PNG image.") from exc
+        raise InvalidImage("The uploaded file is not a valid, readable JPEG, PNG or WebP image.") from exc
 
 def preprocess_image(image: Image.Image, config=None) -> np.ndarray:
     from predict import load_model_config

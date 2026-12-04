@@ -16,29 +16,37 @@ _LOCK = threading.Lock()
 _SESSIONS = None
 
 
-def load_sessions():
+def load_sessions(disease_type=None):
     global _SESSIONS
     if _SESSIONS is not None:
-        return _SESSIONS
+        if disease_type is None or disease_type in _SESSIONS:
+            return _SESSIONS
     with _LOCK:
+        import onnxruntime as ort
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 1
+        options.inter_op_num_threads = 1
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        options.enable_mem_pattern = False
+        options.enable_cpu_mem_arena = False
         if _SESSIONS is None:
-            import onnxruntime as ort
-            options = ort.SessionOptions()
-            options.intra_op_num_threads = 1
-            options.inter_op_num_threads = 1
-            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-            options.enable_mem_pattern = False
-            options.enable_cpu_mem_arena = False
-            pneumonia = ort.InferenceSession(str(MODEL_DIR / "pneumonia" / "pneumonia_inference.onnx"),
-                                             sess_options=options, providers=["CPUExecutionProvider"])
-            mri = ort.InferenceSession(str(MODEL_DIR / "mri" / "mri_inference.onnx"),
-                                       sess_options=options, providers=["CPUExecutionProvider"])
             pneumonia_meta = json.loads((MODEL_DIR / "pneumonia" / "Pneumonia_Model_Config.json").read_text(encoding="utf-8"))
             pneumonia_cam = json.loads((MODEL_DIR / "pneumonia" / "pneumonia_gradcam_config.json").read_text(encoding="utf-8"))
             mri_meta = json.loads((MODEL_DIR / "mri" / "deployment_config.json").read_text(encoding="utf-8"))
-            _SESSIONS = {"pneumonia": pneumonia, "pneumonia_meta": pneumonia_meta,
-                         "pneumonia_cam": pneumonia_cam, "mri": mri, "mri_meta": mri_meta}
+            _SESSIONS = {"pneumonia_meta": pneumonia_meta, "pneumonia_cam": pneumonia_cam, "mri_meta": mri_meta}
+        if disease_type in {"pneumonia", "mri"}:
+            selected = disease_type
+            for previous in ("pneumonia", "mri"):
+                if previous != selected:
+                    _SESSIONS.pop(previous, None)
+            if selected not in _SESSIONS:
+                path = MODEL_DIR / selected / ("pneumonia_inference.onnx" if selected == "pneumonia" else "mri_inference.onnx")
+                _SESSIONS[selected] = ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
     return _SESSIONS
+
+
+def has_loaded_model():
+    return _SESSIONS is not None and any(name in _SESSIONS for name in ("pneumonia", "mri"))
 
 
 def _encoded_jpeg(image):
@@ -48,12 +56,28 @@ def _encoded_jpeg(image):
 
 
 def infer_pneumonia(image, opacity=0.45, include_gradcam=True):
-    items = load_sessions()
+    items = load_sessions("pneumonia")
     meta, cam_meta = items["pneumonia_meta"], items["pneumonia_cam"]
     prepared = ImageOps.exif_transpose(image).convert("RGB")
     shape = meta.get("input_shape", [224, 224, 3])
-    prepared = prepared.resize((int(shape[1]), int(shape[0])), Image.Resampling.LANCZOS)
-    tensor = np.expand_dims(np.asarray(prepared, dtype=np.float32), 0)
+    # The ONNX graph was verified against the source Keras model with this
+    # explicit input contract. Fail closed if the exported sidecar is absent
+    # or incompatible, rather than silently feeding pixels at the wrong scale.
+    input_preprocessing = cam_meta.get("onnx_input_preprocessing")
+    expected = {
+        "method": "mobilenet_v2_preprocess_input",
+        "resize_interpolation": "bilinear",
+        "input_pixel_range": [0, 255],
+        "output_pixel_range": [-1, 1],
+    }
+    if not isinstance(input_preprocessing, dict) or any(input_preprocessing.get(k) != v for k, v in expected.items()):
+        raise RuntimeError("Pneumonia ONNX preprocessing metadata is missing or invalid.")
+    scale, offset = float(input_preprocessing.get("scale", 0)), float(input_preprocessing.get("offset", 0))
+    if not np.isclose(scale, 1.0 / 127.5) or not np.isclose(offset, -1.0):
+        raise RuntimeError("Pneumonia ONNX preprocessing scale is missing or invalid.")
+    prepared = prepared.resize((int(shape[1]), int(shape[0])), Image.Resampling.BILINEAR)
+    pixels = np.asarray(prepared, dtype=np.float32)
+    tensor = np.expand_dims(pixels * scale + offset, 0)
     names = [x.name for x in items["pneumonia"].get_outputs()]
     conv_name = next(x for x in names if "last_conv_activation" in x.lower())
     score_name = next(x for x in names if "probability" in x.lower())
@@ -92,7 +116,7 @@ def _prepare_mri(image, config):
 
 
 def infer_mri(image, opacity=0.45, include_gradcam=True):
-    items = load_sessions()
+    items = load_sessions("mri")
     config, session = items["mri_meta"], items["mri"]
     prepared, tensor = _prepare_mri(image, config)
     names = [x.name for x in session.get_outputs()]

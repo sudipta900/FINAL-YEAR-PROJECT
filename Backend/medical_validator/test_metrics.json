@@ -1,0 +1,33 @@
+{
+  "accuracy": 0.9990316333118141,
+  "total_test_images": 3098,
+  "raw_confusion_matrix": [
+    [
+      1472,
+      0,
+      2
+    ],
+    [
+      0,
+      618,
+      0
+    ],
+    [
+      1,
+      0,
+      1005
+    ]
+  ],
+  "gate_metrics": {
+    "brain_mri": {
+      "supported_recall": 0.9966078697421981,
+      "unsupported_false_acceptance": 0.0,
+      "cross_modality_false_acceptance": 0.0
+    },
+    "chest_xray": {
+      "supported_recall": 1.0,
+      "unsupported_false_acceptance": 0.0,
+      "cross_modality_false_acceptance": 0.0
+    }
+  }
+}

@@ -46,7 +46,14 @@ services:
     staticPublishPath: ./dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://final-year-project2-ozo8.onrender.com
+        fromService:
+          type: web
+          name: lumina-xai-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_MIN_IMAGE_WIDTH
+        value: "128"
+      - key: VITE_MIN_IMAGE_HEIGHT
+        value: "128"
     routes:
       - type: rewrite
         source: /*

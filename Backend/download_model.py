@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 from urllib.request import Request, urlopen
-from config import DEFAULT_MODEL_ID, INFERENCE_RUNTIME, MODEL_ARTIFACTS, MODEL_DIR, MODEL_PATH
+from config import DEFAULT_MODEL_ID, INFERENCE_RUNTIME, MODEL_ARTIFACTS, MODEL_DIR, MODEL_PATH, VALIDATOR_DIR
 from memory_monitor import snapshot as memory_snapshot
 
 def download(model_id, artifact, url, expected, destination_override=None):
@@ -50,9 +50,31 @@ def download_onnx_artifacts():
             raise SystemExit(f'{label}: set {label}_URL and 64-character {label}_SHA256 in the Render environment.')
         download(label, {'file': destination.name}, url, expected, destination)
 
+def download_validator_artifacts():
+    """Use checked-in validator assets, or fetch the exact schema from configured URLs."""
+    directory = VALIDATOR_DIR
+    artifacts = [
+        ('VALIDATOR_ONNX', 'medical_validator.onnx'),
+        ('VALIDATOR_CALIBRATION', 'validator_calibration.json'),
+        ('VALIDATOR_SHA256', 'sha256.json'),
+        ('VALIDATOR_METRICS', 'test_metrics.json'),
+    ]
+    for key, filename in artifacts:
+        destination = directory / filename
+        url = os.getenv(f'{key}_URL', '').strip()
+        checksum = os.getenv(f'{key}_SHA256', '').strip().lower()
+        if not url and not checksum and destination.is_file():
+            continue
+        if not url and not checksum:
+            raise SystemExit(f'{key}: required checked-in artifact is missing; configure its HTTPS URL and SHA-256.')
+        if not url or len(checksum) != 64:
+            raise SystemExit(f'{key}: configure both {key}_URL and 64-character {key}_SHA256.')
+        download(key, {'file': filename}, url, checksum, destination)
+
 def main():
     if INFERENCE_RUNTIME == 'onnx':
         download_onnx_artifacts()
+        download_validator_artifacts()
         return
     require_all = os.getenv('REQUIRE_ALL_MODELS', '').strip().lower() in {'1', 'true', 'yes'}
     selected = {x.strip() for x in os.getenv('PRODUCTION_MODEL_IDS', DEFAULT_MODEL_ID).split(',') if x.strip()}
