@@ -10,12 +10,20 @@ def image_bytes(size=160, image_format='PNG'):
 
 def test_invalid_and_corrupted_images():
     with TestClient(main.app) as client:
-        assert client.post('/api/predict',files={'file':('x.png',b'not image','image/png')}).status_code == 400
-        assert client.post('/api/predict',files={'file':('x.svg',b'<svg/>','image/svg+xml')}).status_code == 400
-        blank=io.BytesIO(); Image.new('RGB',(160,160),'black').save(blank,format='PNG')
-        assert client.post('/api/predict',files={'file':('blank.png',blank.getvalue(),'image/png')}).status_code == 400
-        small=io.BytesIO(); Image.new('RGB',(96,160),'gray').save(small,format='PNG')
-        assert client.post('/api/predict',files={'file':('small.png',small.getvalue(),'image/png')}).status_code == 400
+        blank = io.BytesIO()
+        Image.new('RGB', (160, 160), 'black').save(blank, format='PNG')
+        small = io.BytesIO()
+        Image.new('RGB', (1, 1), 'gray').save(small, format='PNG')
+        for name, content, mime, code in [
+            ('corrupted.png', image_bytes()[:20], 'image/png', 'CORRUPTED_IMAGE'),
+            ('x.svg', b'<svg/>', 'image/svg+xml', 'UNSUPPORTED_FILE_FORMAT'),
+            ('blank.png', blank.getvalue(), 'image/png', 'BLANK_IMAGE'),
+            ('small.png', small.getvalue(), 'image/png', 'IMAGE_TOO_SMALL'),
+        ]:
+            response = client.post('/api/predict', files={'file': (name, content, mime)})
+            assert response.status_code == 400
+            assert response.json()['detail']['code'] == code
+
 
 def test_metrics_unavailable_without_artifact(monkeypatch):
     monkeypatch.setattr(main, 'INFERENCE_RUNTIME', 'legacy')
@@ -27,7 +35,9 @@ def test_metrics_unavailable_without_artifact(monkeypatch):
 def test_rejects_oversize(monkeypatch):
     monkeypatch.setattr(main, 'MAX_UPLOAD_BYTES', 4)
     with TestClient(main.app) as client:
-        assert client.post('/api/predict',files={'file':('x.png',image_bytes(),'image/png')}).status_code == 413
+        response = client.post('/api/predict', files={'file': ('x.png', image_bytes(), 'image/png')})
+        assert response.status_code == 413
+        assert response.json()['detail']['code'] == 'FILE_TOO_LARGE'
 
 def test_valid_upload_schema_probabilities_and_gradcam(monkeypatch):
     monkeypatch.setattr(main, 'INFERENCE_RUNTIME', 'legacy')
@@ -57,7 +67,8 @@ def test_rejected_modality_never_invokes_disease_or_explanation(monkeypatch):
             assert response.status_code == 422
             detail = response.json()['detail']
             assert detail['code'] == 'UNSUPPORTED_IMAGE'
-            assert detail['message'] == main.NOT_ANALYZABLE_MESSAGE
+            assert detail['message'] == main.UNSUPPORTED_IMAGE_MESSAGE
+            assert not {'detected_modality', 'suggested_test'} & set(detail)
             assert not {'prediction', 'probabilities', 'heatmap', 'overlay'} & set(detail)
     assert calls == {'predict': 0, 'explain': 0}
 
@@ -71,7 +82,8 @@ def test_cross_modality_rejected_before_inference(monkeypatch):
             assert response.status_code == 422
             assert response.json()['detail']['code'] == 'MODALITY_MISMATCH'
             assert response.json()['detail']['suggested_test'] == 'mri'
-            assert response.json()['detail']['message'] == main.NOT_ANALYZABLE_MESSAGE
+            assert response.json()['detail']['detected_modality'] == 'brain_mri'
+            assert 'Pneumonia analysis requires a chest X-ray.' in response.json()['detail']['message']
     assert called == []
 
 def test_chest_xray_rejected_in_mri_mode(monkeypatch):
@@ -84,8 +96,24 @@ def test_chest_xray_rejected_in_mri_mode(monkeypatch):
             assert response.status_code == 422
             assert response.json()['detail']['code'] == 'MODALITY_MISMATCH'
             assert response.json()['detail']['suggested_test'] == 'pneumonia'
-            assert response.json()['detail']['message'] == main.NOT_ANALYZABLE_MESSAGE
+            assert response.json()['detail']['detected_modality'] == 'chest_xray'
+            assert 'Brain tumor analysis requires a brain MRI scan.' in response.json()['detail']['message']
     assert called == []
+
+@pytest.mark.parametrize('reason', ['below_probability_threshold', 'beyond_max_cosine_distance'])
+def test_uncertain_modality_has_no_switch_suggestion(monkeypatch, reason):
+    monkeypatch.setattr(main, 'validate_modality', lambda image: {
+        'accepted': False, 'detected_modality': 'brain_mri', 'rejection_reason': reason,
+    })
+    monkeypatch.setattr(main, 'run_inference', lambda *args: pytest.fail('Rejected scan reached inference'))
+    with TestClient(main.app) as client:
+        for route in ('/api/predict', '/api/explain'):
+            response = client.post(route, files={'file': ('x.png', image_bytes(), 'image/png')})
+            assert response.status_code == 422
+            assert response.json()['detail'] == {
+                'status': 'not_analyzable', 'code': 'UNCERTAIN_MODALITY', 'message': main.UNCERTAIN_IMAGE_MESSAGE,
+            }
+
 
 def test_missing_validator_fails_closed(monkeypatch):
     called = []
@@ -95,6 +123,7 @@ def test_missing_validator_fails_closed(monkeypatch):
         response = client.post('/api/predict', files={'file': ('x.png', image_bytes(), 'image/png')})
     assert response.status_code == 503
     assert response.json()['detail']['code'] == 'VALIDATION_SERVICE_UNAVAILABLE'
+    assert response.json()['detail']['message'] == main.VALIDATOR_UNAVAILABLE_MESSAGE
     assert called == []
 
 def test_static_webp_upload_reaches_validator(monkeypatch):

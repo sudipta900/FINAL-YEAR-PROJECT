@@ -13,6 +13,45 @@ import { MODELS, SCAN_TYPES, XAI_METHODS } from '../lib/constants.js'
 import { getApiError, predict } from '../api/client.js'
 import { useAnalysis } from '../context/AnalysisContext.jsx'
 
+const MODALITY_WARNINGS = {
+  brain_mri: {
+    test: 'mri',
+    label: 'Switch to MRI',
+    title: 'Brain MRI detected',
+    message: 'The uploaded image appears to be a brain MRI scan. Pneumonia analysis requires a chest X-ray. Please switch to the MRI test to continue.',
+  },
+  chest_xray: {
+    test: 'pneumonia',
+    label: 'Switch to Pneumonia',
+    title: 'Chest X-ray detected',
+    message: 'The uploaded image appears to be a chest X-ray. Brain tumor analysis requires a brain MRI scan. Please switch to the Pneumonia test to continue.',
+  },
+}
+
+const IMAGE_ERRORS = {
+  UNSUPPORTED_IMAGE: {
+    title: 'Unsupported image',
+    message: 'This image could not be identified as a supported brain MRI or chest X-ray. Please upload a supported medical scan to continue.',
+  },
+  UNCERTAIN_MODALITY: {
+    title: 'Unable to validate image',
+    message: 'The system could not confidently validate this scan for analysis. Please upload a clear, supported medical image.',
+    warning: true,
+  },
+  VALIDATION_SERVICE_UNAVAILABLE: {
+    title: 'Validation service unavailable',
+    message: 'The medical image validation service is temporarily unavailable. Please try again shortly.',
+  },
+  SERVICE_UNAVAILABLE: { title: 'Analysis service unavailable' },
+  UNSUPPORTED_FILE_FORMAT: { title: 'Unsupported file format' },
+  CORRUPTED_IMAGE: { title: 'Corrupted image' },
+  IMAGE_TOO_SMALL: { title: 'Image dimensions too small' },
+  FILE_TOO_LARGE: { title: 'File size too large' },
+  BLANK_IMAGE: { title: 'Blank or near-blank image' },
+  IMAGE_TOO_LARGE: { title: 'Image dimensions too large' },
+  INVALID_FILE: { title: 'Invalid image file' },
+}
+
 export default function AnalyzePage() {
   const [file, setFile] = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)
@@ -24,6 +63,7 @@ export default function AnalyzePage() {
   const [error, setError] = useState(null)
   const requestId = useRef(0)
   const selectionId = useRef(0)
+  const fileInput = useRef(null)
   const { setCurrent } = useAnalysis()
   const { mutate } = useSWRConfig()
   const navigate = useNavigate()
@@ -38,21 +78,37 @@ export default function AnalyzePage() {
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  const selectFile = async (f) => {
-    const currentSelection = ++selectionId.current
+  const resetAnalysis = () => {
     requestId.current += 1
-    setFile(null)
+    selectionId.current += 1
     setCurrent(null)
     setFileError(null)
     setError(null)
     setStatus('idle')
-    const err = await validateFile(f, scanType)
+  }
+
+  const clearFile = () => {
+    resetAnalysis()
+    setFile(null)
+  }
+
+  const changeTest = (value) => {
+    resetAnalysis()
+    setScanType(value)
+  }
+
+  const selectFile = async (f) => {
+    clearFile()
+    const currentSelection = selectionId.current
+    const err = await validateFile(f)
     if (currentSelection !== selectionId.current) return
-    setFileError(err)
-    setError(null)
-    setStatus('idle')
-    setCurrent(null)
-    setFile(err ? null : f)
+    if (err) {
+      setError(err)
+      setStatus('error')
+      return
+    }
+    setFileError(null)
+    setFile(f)
   }
 
   const loadSample = async () => {
@@ -68,6 +124,7 @@ export default function AnalyzePage() {
     }
     setStatus('loading')
     setError(null)
+    setCurrent(null)
     const activeRequest = ++requestId.current
     try {
       const result = await predict({ file, model, method, diseaseType: scanType, includeGradcam: true })
@@ -84,6 +141,10 @@ export default function AnalyzePage() {
 
   const loading = status === 'loading'
   const methodHint = XAI_METHODS.find((m) => m.value === method)?.hint
+  const modalityWarning = error?.code === 'MODALITY_MISMATCH' ? MODALITY_WARNINGS[error.detectedModality] : null
+  const canSwitch = modalityWarning?.test === error?.suggestedTest && Boolean(modalityWarning?.test) && modalityWarning.test !== scanType
+  const errorContent = canSwitch ? modalityWarning : IMAGE_ERRORS[error?.code]
+  const canRetry = file && ['VALIDATION_SERVICE_UNAVAILABLE', 'SERVICE_UNAVAILABLE', 'API_UNREACHABLE', 'API_ERROR'].includes(error?.code)
 
   return (
     <div className="container-site">
@@ -103,7 +164,8 @@ export default function AnalyzePage() {
               file={file}
               previewUrl={previewUrl}
               onSelect={selectFile}
-              onClear={() => { requestId.current += 1; selectionId.current += 1; setFile(null); setCurrent(null); setFileError(null); setError(null); setStatus('idle') }}
+              onClear={clearFile}
+              inputRef={fileInput}
               error={fileError}
               scanType={scanType}
               disabled={loading}
@@ -128,16 +190,7 @@ export default function AnalyzePage() {
               id="scan-type"
               label="Test type"
               value={scanType}
-              onChange={(value) => {
-                requestId.current += 1
-                selectionId.current += 1
-                setScanType(value)
-                setFile(null)
-                setFileError(null)
-                setError(null)
-                setStatus('idle')
-                setCurrent(null)
-              }}
+              onChange={changeTest}
               options={SCAN_TYPES}
               disabled={loading}
             />
@@ -167,16 +220,24 @@ export default function AnalyzePage() {
           </div>
           {status === 'error' && (
             <ErrorState
-              title={error?.code === 'UNSUPPORTED_IMAGE' ? 'Image not analyzable' : error?.code === 'MODALITY_MISMATCH' ? 'Incorrect image type' : error?.code === 'UNCERTAIN_MODALITY' ? 'Image could not be verified' : error?.code === 'SERVICE_UNAVAILABLE' || error?.code === 'VALIDATION_SERVICE_UNAVAILABLE' ? 'Validation service unavailable' : error?.code === 'INVALID_FILE' ? 'Invalid image file' : 'Analysis failed'}
-              message={error?.message}
-              actionLabel="Upload another image"
-              onRetry={() => { requestId.current += 1; selectionId.current += 1; setFile(null); setFileError(null); setCurrent(null); setStatus('idle'); setError(null) }}
+              title={errorContent?.title || 'Analysis failed'}
+              message={errorContent?.message || error?.message}
+              warning={canSwitch || errorContent?.warning}
+              actionLabel="Retry analysis"
+              onRetry={canRetry ? run : undefined}
+              actions={!canRetry && (
+                <>
+                  {canSwitch && (
+                    <Button size="sm" onClick={() => changeTest(modalityWarning.test)}>
+                      {modalityWarning.label}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => fileInput.current?.click()}>
+                    Upload another image
+                  </Button>
+                </>
+              )}
             />
-          )}
-          {status === 'error' && error?.suggestedTest && (
-            <Button size="sm" variant="outline" onClick={() => { setScanType(error.suggestedTest); setFile(null); setFileError(null); setError(null); setStatus('idle'); setCurrent(null); requestId.current += 1; selectionId.current += 1 }}>
-              Switch to {error.suggestedTest === 'mri' ? 'MRI' : 'Pneumonia test'}
-            </Button>
           )}
         </aside>
       </div>

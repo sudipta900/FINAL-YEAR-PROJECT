@@ -57,9 +57,22 @@ export function getErrorMessage(error) {
 export function getApiError(error) {
   if (axios.isAxiosError(error)) {
     const body = error.response?.data?.detail ?? error.response?.data
-    if (body && typeof body === 'object') return { code: body.code || 'API_ERROR', message: body.message || 'The request could not be completed.', suggestedTest: body.suggested_test || null }
     if (!error.response) return { code: 'API_UNREACHABLE', message: getErrorMessage(error) }
-    return { code: error.response.status === 503 ? 'SERVICE_UNAVAILABLE' : 'INVALID_FILE', message: typeof body === 'string' ? body : getErrorMessage(error) }
+    const { status } = error.response
+    if (typeof body?.code === 'string' && (status < 500 || body.code === 'VALIDATION_SERVICE_UNAVAILABLE')) {
+      return {
+        code: body.code,
+        message: typeof body.message === 'string' ? body.message : undefined,
+        ...(body.code === 'MODALITY_MISMATCH' && {
+          detectedModality: body.detected_modality,
+          suggestedTest: body.suggested_test,
+        }),
+      }
+    }
+    if (status === 503) return { code: 'SERVICE_UNAVAILABLE', message: 'Analysis is temporarily unavailable. Please try again shortly.' }
+    if ((status === 400 || status === 413) && typeof body === 'string') {
+      return { code: 'INVALID_FILE', message: body }
+    }
   }
-  return { code: 'API_ERROR', message: error?.message || 'Something went wrong.' }
+  return { code: 'API_ERROR', message: 'The request could not be completed. Please try again.' }
 }

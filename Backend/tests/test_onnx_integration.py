@@ -126,7 +126,8 @@ def test_real_mri_and_chest_images_run_prediction_and_explanation_and_wrong_mode
                 wrong = _upload(client, "/api/predict", "pneumonia", path)
                 assert wrong.status_code == 422
                 assert wrong.json()["detail"]["code"] == "MODALITY_MISMATCH"
-                assert wrong.json()["detail"]["message"] == main.NOT_ANALYZABLE_MESSAGE
+                assert wrong.json()["detail"]["detected_modality"] == "brain_mri"
+                assert wrong.json()["detail"]["suggested_test"] == "mri"
                 assert not {"prediction", "probabilities", "heatmap", "overlay"} & set(wrong.json()["detail"])
             else:
                 for mode in ("mri", "pneumonia"):
@@ -186,4 +187,4 @@ def test_real_mri_and_chest_images_run_prediction_and_explanation_and_wrong_mode
             rejected = _upload(client, endpoint, "mri", hero_path)
             assert rejected.status_code == 422
             assert rejected.json()["detail"]["code"] == "UNSUPPORTED_IMAGE"
-            assert rejected.json()["detail"]["message"] == main.NOT_ANALYZABLE_MESSAGE
+            assert rejected.json()["detail"]["message"] == main.UNSUPPORTED_IMAGE_MESSAGE

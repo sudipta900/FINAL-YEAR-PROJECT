@@ -26,7 +26,13 @@ _INFERENCE_WAITING = 0
 _MAX_QUEUED_INFERENCES = 3
 _INFERENCE_QUEUE_TIMEOUT_SECONDS = 120
 DISCLAIMER = "This application is an academic research prototype. Its predictions are not medical diagnoses and must not replace professional medical advice."
-NOT_ANALYZABLE_MESSAGE = "Image not analyzable. Please upload a supported medical image matching your selected test."
+UNSUPPORTED_IMAGE_MESSAGE = "This image could not be identified as a supported brain MRI or chest X-ray. Please upload a supported medical scan to continue."
+UNCERTAIN_IMAGE_MESSAGE = "The system could not confidently validate this scan for analysis. Please upload a clear, supported medical image."
+VALIDATOR_UNAVAILABLE_MESSAGE = "The medical image validation service is temporarily unavailable. Please try again shortly."
+MODALITY_TESTS = {
+    "brain_mri": ("mri", "The uploaded image appears to be a brain MRI scan. Pneumonia analysis requires a chest X-ray. Please switch to the MRI test to continue."),
+    "chest_xray": ("pneumonia", "The uploaded image appears to be a chest X-ray. Brain tumor analysis requires a brain MRI scan. Please switch to the Pneumonia test to continue."),
+}
 RECOMMENDATION = "Share this research result and the original scan with a qualified clinician. Do not use the model output alone to make diagnosis or treatment decisions."
 
 @asynccontextmanager
@@ -159,14 +165,15 @@ def classes_endpoint():
 
 async def read_upload(file: UploadFile):
     data = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES: raise HTTPException(413, "Image exceeds the 10 MB upload limit.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        limit_mb = MAX_UPLOAD_BYTES / (1024 * 1024)
+        raise HTTPException(413, {"code": "FILE_TOO_LARGE", "message": f"Image exceeds the {limit_mb:g} MB upload limit."})
     try:
-        image = open_image(data)
-        if image.width > 4096 or image.height > 4096 or image.width * image.height > 16_000_000:
-            raise HTTPException(413, "Image dimensions exceed the 4096 px / 16 MP limit.")
-        return image
-    except ImageTooLarge as exc: raise HTTPException(413, str(exc)) from exc
-    except InvalidImage as exc: raise HTTPException(400, str(exc)) from exc
+        return open_image(data)
+    except ImageTooLarge as exc:
+        raise HTTPException(413, {"code": "IMAGE_TOO_LARGE", "message": str(exc)}) from exc
+    except InvalidImage as exc:
+        raise HTTPException(400, {"code": exc.code, "message": str(exc)}) from exc
 
 def require_validated_modality(image, disease_type):
     aliases = {"mri": "mri", "brain_mri": "mri", "pneumonia": "pneumonia", "chest_xray": "pneumonia"}
@@ -177,17 +184,15 @@ def require_validated_modality(image, disease_type):
         result = validate_modality(image)
     except ValidatorUnavailable as exc:
         logger.error("Medical image validator unavailable: %s", exc)
-        raise HTTPException(503, {"status": "unavailable", "code": "VALIDATION_SERVICE_UNAVAILABLE", "message": "Medical image validation is currently unavailable."}) from exc
+        raise HTTPException(503, {"status": "unavailable", "code": "VALIDATION_SERVICE_UNAVAILABLE", "message": VALIDATOR_UNAVAILABLE_MESSAGE}) from exc
     detected = result["detected_modality"]
     if detected == "unsupported_image":
-        raise HTTPException(422, {"status": "not_analyzable", "code": "UNSUPPORTED_IMAGE", "message": NOT_ANALYZABLE_MESSAGE})
-    if not result["accepted"]:
-        raise HTTPException(422, {"status": "not_analyzable", "code": "UNCERTAIN_MODALITY", "message": NOT_ANALYZABLE_MESSAGE})
-    expected = "brain_mri" if selected == "mri" else "chest_xray"
-    if detected != expected:
-        suggested = "mri" if detected == "brain_mri" else "pneumonia"
-        label = "brain MRI" if detected == "brain_mri" else "chest X-ray"
-        raise HTTPException(422, {"status": "not_analyzable", "code": "MODALITY_MISMATCH", "selected_test": selected, "detected_modality": detected, "suggested_test": suggested, "message": NOT_ANALYZABLE_MESSAGE})
+        raise HTTPException(422, {"status": "not_analyzable", "code": "UNSUPPORTED_IMAGE", "message": UNSUPPORTED_IMAGE_MESSAGE})
+    if not result["accepted"] or detected not in MODALITY_TESTS:
+        raise HTTPException(422, {"status": "not_analyzable", "code": "UNCERTAIN_MODALITY", "message": UNCERTAIN_IMAGE_MESSAGE})
+    suggested, message = MODALITY_TESTS[detected]
+    if suggested != selected:
+        raise HTTPException(422, {"status": "not_analyzable", "code": "MODALITY_MISMATCH", "selected_test": selected, "detected_modality": detected, "suggested_test": suggested, "message": message})
 
 def run_inference(image, opacity=0.45, model_id=DEFAULT_MODEL_ID, disease_type="pneumonia", include_gradcam=True):
     global _INFERENCE_ACTIVE, _INFERENCE_WAITING

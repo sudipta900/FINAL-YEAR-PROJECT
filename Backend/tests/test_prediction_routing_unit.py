@@ -60,7 +60,7 @@ def test_rejected_image_never_reaches_inference_or_report_output(monkeypatch, en
     detail = response.json()["detail"]
     assert response.status_code == 422
     assert detail["code"] == "UNSUPPORTED_IMAGE"
-    assert detail["message"] == main.NOT_ANALYZABLE_MESSAGE
+    assert detail["message"] == main.UNSUPPORTED_IMAGE_MESSAGE
     assert response.headers["content-type"].startswith("application/json")
     assert not {"prediction", "probabilities", "heatmap", "overlay", "pdf", "report"} & set(detail)
     assert calls == []

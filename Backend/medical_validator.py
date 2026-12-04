@@ -104,7 +104,10 @@ def validate_modality(image):
         (IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.BILINEAR)
     # The exported graph performs its own learned model preprocessing. Supply raw RGB [0,255].
     tensor = np.asarray(prepared, dtype=np.float32)[None, ...]
-    probabilities, embedding = session.run(config["_output_names"], {config["_input_name"]: tensor})
+    try:
+        probabilities, embedding = session.run(config["_output_names"], {config["_input_name"]: tensor})
+    except Exception as exc:
+        raise ValidatorUnavailable("Validator inference failed") from exc
     p = np.asarray(probabilities[0], dtype=np.float64)
     vector = np.asarray(embedding[0], dtype=np.float64)
     if (p.shape != (3,) or vector.shape != (576,) or not np.isfinite(p).all()
